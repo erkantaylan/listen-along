@@ -189,6 +189,8 @@ export function closePlaylistPage(resetPlaylistPage?: (() => void) | null): void
   state.playlistId = null;
   clearPlaylistState();
   document.title = 'listen-along';
+  // The page stays in the document, hidden: not with the name of a playlist that may be private by now.
+  for (const el of [elements.playlistName, byId('playlist-bar-name')]) { el.textContent = ''; el.title = ''; }
   if (resetPlaylistPage) resetPlaylistPage();
   syncMembership();
 }
