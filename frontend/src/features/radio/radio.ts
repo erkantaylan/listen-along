@@ -129,9 +129,7 @@ async function loadSummary(): Promise<void> {
 
 // ------------------------------------------------------------------- the page
 
-function rowHtml(pos: number): string {
-  const index = page.shown[pos];
-  const track = page.order[index];
+function rowHtml(track: Track, index: number): string {
   return songRowHtml({
     index,
     number: index + 1,
@@ -220,7 +218,7 @@ function renderList({ anchor = true }: RenderOptions = {}): void {
     count: shown.length,
     keyOf: (pos) => order[shown[pos]].libraryId,
     indexOfKey: (key) => (positions.has(key) ? positions.get(key) as number : -1),
-    renderRow: rowHtml,
+    renderRow: (pos) => rowHtml(order[shown[pos]], shown[pos]), // this list's own songs: the page may be left (and emptied) first
   }, { anchor });
 }
 

@@ -750,7 +750,7 @@ function importCardHtml(o: PlaylistOutcome): string {
   const have = o.inLibrary === 1 ? t('search.importHaveOne', '1 already in the library') : tf('search.importHave', '{count} already in the library', { count: o.inLibrary });
   S.rows.set('import', { kind: 'import', outcome: o });
   return sectionHtml('search-link', t('search.youtubePlaylist', 'YouTube playlist'), `<div class="card search-import">
-    <div class="card-body d-flex flex-wrap align-items-center gap-3">
+    <div class="card-body d-flex flex-row flex-wrap align-items-center gap-3">
       <span class="playlist-avatar cover-${playlistCoverIndex(o.title || 'yt')}" aria-hidden="true">${ICON.list}</span>
       <div class="min-w-0 flex-grow-1">
         <div class="fw-semibold text-truncate">${escapeHtml(name)}</div>

@@ -1196,6 +1196,7 @@
     overflow-y: auto;
     box-shadow: var(--bs-box-shadow-xl);
   }
+  .app-modal-card .card-footer { flex-wrap: wrap; } /* two long buttons on a phone */
   /* ------------------------------------------------------- Context menu */
   /* context-menu.js: one fixed .menu at the pointer (or under a ⋮ button),
      above the player bar, the library overlay and dialogs' backdrops. */

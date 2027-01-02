@@ -156,7 +156,8 @@
     "notWhileFollowing": "Birlikte dinlerken olmaz",
     "removeFromQueueNamed": "{title} şarkısını sıradan çıkar",
     "startsAgain": "Ardından baştan başlar",
-    "moreListeners": "{count} kişi daha"
+    "moreListeners": "{count} kişi daha",
+    "urlCopied": "YouTube bağlantısı panoya kopyalandı"
   },
   "dashboard": {
     "diskUsage": "Disk kullanımı",
@@ -201,7 +202,8 @@
     "failedToFetch": "Getirilemedi",
     "invalidUrl": "Geçersiz URL",
     "playlistNotFound": "Çalma listesi bulunamadı",
-    "generic": "Bir şeyler ters gitti"
+    "generic": "Bir şeyler ters gitti",
+    "nameTooLong": "Ad çok uzun"
   },
   "language": {
     "select": "Dil",

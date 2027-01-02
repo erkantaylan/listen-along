@@ -156,7 +156,8 @@
     "notWhileFollowing": "Not while listening along",
     "removeFromQueueNamed": "Remove {title} from the queue",
     "startsAgain": "Then it starts again from the top",
-    "moreListeners": "{count} more"
+    "moreListeners": "{count} more",
+    "urlCopied": "YouTube link copied to clipboard"
   },
   "dashboard": {
     "diskUsage": "Disk usage",
@@ -201,7 +202,8 @@
     "failedToFetch": "Failed to fetch",
     "invalidUrl": "Invalid URL",
     "playlistNotFound": "Playlist not found",
-    "generic": "Something went wrong"
+    "generic": "Something went wrong",
+    "nameTooLong": "The name is too long"
   },
   "language": {
     "select": "Language",
