@@ -240,7 +240,8 @@
     "friends": "Friends",
     "panel": "Friends, queue and activity",
     "hide": "Hide this panel",
-    "unread": "{name} ({count} unread)"
+    "unread": "{name} ({count} unread)",
+    "friendsShort": "Friends"
   },
   "chat": {
     "delete": "Delete message",

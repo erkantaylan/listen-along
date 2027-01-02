@@ -240,7 +240,8 @@
     "friends": "Arkadaşlar",
     "panel": "Arkadaşlar, sıra ve etkinlik",
     "hide": "Bu paneli gizle",
-    "unread": "{name} ({count} okunmamış)"
+    "unread": "{name} ({count} okunmamış)",
+    "friendsShort": "Arkadaş"
   },
   "chat": {
     "delete": "Mesajı sil",

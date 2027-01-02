@@ -702,6 +702,7 @@ export function setupSocial(socket: AppSocket, opts: SocialOptions = {}): void {
   for (const b of document.querySelectorAll<HTMLElement>('[data-social-open]')) b.addEventListener('click', () => openSocial(b.dataset.socialOpen as SocialTab));
   watchFade(byId('social-tabs'));
   for (const b of document.querySelectorAll<HTMLElement>('#social-tabs [data-social-tab]')) b.addEventListener('click', () => setTab(b.dataset.socialTab as SocialTab));
+  $('social-back')?.addEventListener('click', leaveRoute);
   $('social-toggle')?.addEventListener('click', toggleSocial);
   byId('chat-form').addEventListener('submit', sendMessage);
   byId('chat-list').addEventListener('click', (e) => {

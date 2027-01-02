@@ -1381,6 +1381,8 @@
   .side-tabs { gap: 0.25rem; min-width: 0; }
   .side-tabs .chip { padding-inline: 0.5625rem; } /* three and their counts in the 280px column, in Turkish too */
   .side-title { display: none; }
+  .social-back { display: none; }
+  @media (width < 1010px) { body:not(.has-plnav) .social-back { display: inline-flex; } }
   .side-unread { min-height: 1.125rem; padding-block: 0; color: #fff; background-color: var(--app-together-solid); }
   .side-body { display: flex; flex: 1; flex-direction: column; min-height: 0; }
   .side-body[hidden] { display: none; }
@@ -1470,6 +1472,7 @@
     .side-panel { background-color: transparent; border-radius: 0; }
     .side-head { flex-wrap: wrap; gap: 0.75rem; padding: 0.75rem 1rem 0.5rem; }
     .side-title { display: block; flex: 1 1 100%; margin: 0; }
+    body:not(.has-plnav) .side-title { flex-basis: calc(100% - 3.5rem); }
     .side-queue, .activity-scroll, .social-people { padding-inline: 0.5rem; }
   }
 
