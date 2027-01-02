@@ -39,7 +39,11 @@ export function parseRecents(raw: string | null | undefined): Recents {
   };
 }
 
-export function withContext(r: Recents, c: RecentContext): Recents {
+// A playlist's name is never written: it may be a private one's, and storage outlives the sign-in.
+const unnamed = <T extends { type: string; name: string }>(c: T): T => (c.type === 'playlist' ? { ...c, name: '' } : c);
+
+export function withContext(r: Recents, entry: RecentContext): Recents {
+  const c = unnamed(entry);
   return { ...r, contexts: [c, ...r.contexts.filter((x) => x.type !== c.type || x.id !== c.id)].slice(0, MAX_CONTEXTS) };
 }
 
@@ -48,7 +52,8 @@ export function withSong(r: Recents, id: string): Recents {
 }
 
 const searchKey = (s: RecentSearch): string => (s.item ? `${s.item.type}:${s.item.id}` : `text:${String(s.text).toLocaleLowerCase('tr')}`);
-export function withSearch(r: Recents, s: RecentSearch): Recents {
+export function withSearch(r: Recents, entry: RecentSearch): Recents {
+  const s = entry.item ? { ...entry, item: unnamed(entry.item) } : entry;
   return { ...r, searches: [s, ...r.searches.filter((x) => searchKey(x) !== searchKey(s))].slice(0, MAX_SEARCHES) };
 }
 export function withoutSearch(r: Recents, index: number): Recents {

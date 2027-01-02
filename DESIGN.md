@@ -342,7 +342,7 @@ Sections in order, each hidden when empty:
 
 | Section | Content | Data |
 | --- | --- | --- |
-| Tiles | up to 8 (6 on phones): pinned playlists, then most recently played, then your newest. **Radio** is always the last tile | `GET /api/playlists` (`pinnedByMe`, `isOwner`, `createdAt`), recents |
+| Tiles | up to 8 (6 on phones): pinned playlists, then most recently played, then your newest. **Radio** is always the last tile; where tiles stand three a row it takes what the row has left | `GET /api/playlists` (`pinnedByMe`, `isOwner`, `createdAt`), recents |
 | Friends listening **NEW** (web only) | cards: avatar, name, song, **Listen along**, in `together` | presence already in `social.ts`; no Android, there is no HTTP endpoint for it |
 | Jump back in **NEW** | playlists, artists, albums and Radio you played, newest first | recents |
 | Recently added **NEW** | song cards; a tap plays the shelf from there | `GET /api/library?sort=recent&limit=20` |
@@ -358,6 +358,7 @@ Local to the device, never sent anywhere. Web: `localStorage` `listen-recents:<u
 
 - A context is recorded when one of its songs has played for 10 seconds (not while listening along, not for search or hand-added songs).
 - Entries are resolved against the live lists when drawn: a playlist that is gone or went private is dropped silently, its name never shown from the record.
+- A playlist's `name` is stored empty on the web (it may be a private one's, and the storage outlives the sign-in); the live list has it.
 - Searches are recorded when a result is used, not per keystroke. **Clear** empties them.
 
 ### 6.3 Search page

@@ -36,6 +36,12 @@ describe('recents', () => {
     const mixed = r.parseRecents(JSON.stringify({ v: 1, contexts: [ctx('a', 1), { type: 'x' }, null], songs: ['1', 2], searches: [{ at: 1 }, { text: 'ok', at: 1 }] }));
     assert.deepEqual([mixed.contexts.length, mixed.songs, mixed.searches.length], [1, ['1'], 1]);
   });
+  it('never writes a playlist\'s name: it may be private, and storage outlives the sign-in', () => {
+    const s = r.withSearch(r.withContext(r.withContext(r.emptyRecents(), ctx('duman', 1, 'artist')), ctx('a', 2)), { item: { type: 'playlist', id: 'a', name: 'Secret' }, at: 3 });
+    assert.deepEqual(s.contexts.map((c) => c.name), ['', 'nduman']);
+    assert.equal(s.searches[0].item?.name, '');
+    assert.deepEqual(r.parseRecents(JSON.stringify(s)), s);
+  });
   it('what is gone (or went private) is dropped; its name never comes from the record', () => {
     const contexts = [ctx('gone', 4), ctx('a', 3), { ...ctx('duman', 2, 'artist') }, ctx('all', 1, 'radio')];
     const out = r.resolveContexts(contexts, { playlists: [{ id: 'a', name: 'Live name' }], artists: [{ key: 'duman' }] });
