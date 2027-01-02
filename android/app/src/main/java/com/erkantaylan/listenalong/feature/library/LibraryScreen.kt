@@ -1,53 +1,15 @@
 package com.erkantaylan.listenalong.feature.library
 
-import com.erkantaylan.listenalong.core.designsystem.Alert
-import com.erkantaylan.listenalong.core.designsystem.AlertKind
-import com.erkantaylan.listenalong.core.designsystem.AppDropdownMenu
-import com.erkantaylan.listenalong.core.designsystem.AppIcons
-import com.erkantaylan.listenalong.core.designsystem.Segment
-import com.erkantaylan.listenalong.core.designsystem.SegmentedControl
-import com.erkantaylan.listenalong.core.designsystem.AppTopBar
-import com.erkantaylan.listenalong.core.designsystem.BadgeTone
-import com.erkantaylan.listenalong.core.designsystem.ButtonShape
-import com.erkantaylan.listenalong.core.designsystem.Centre
-import com.erkantaylan.listenalong.core.designsystem.ConfirmDialog
-import com.erkantaylan.listenalong.core.designsystem.EmptyState
-import com.erkantaylan.listenalong.core.designsystem.IconAction
-import com.erkantaylan.listenalong.core.ui.LocalReports
-import com.erkantaylan.listenalong.core.ui.MenuEntry
-import com.erkantaylan.listenalong.core.ui.MusicAccessPrompt
-import com.erkantaylan.listenalong.core.ui.PlayAllBar
-import com.erkantaylan.listenalong.core.designsystem.PrimaryButton
-import com.erkantaylan.listenalong.core.designsystem.SecondaryButton
-import com.erkantaylan.listenalong.core.ui.SongRow
-import com.erkantaylan.listenalong.core.designsystem.SubtleBadge
-import com.erkantaylan.listenalong.core.designsystem.TextInput
-import com.erkantaylan.listenalong.core.ui.AppActions
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import com.erkantaylan.listenalong.core.data.ReportReasons
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -56,194 +18,152 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.erkantaylan.listenalong.core.model.SortOrder
+import com.erkantaylan.listenalong.core.data.ReportReasons
+import com.erkantaylan.listenalong.core.designsystem.AppIcons
+import com.erkantaylan.listenalong.core.designsystem.AppSheet
+import com.erkantaylan.listenalong.core.designsystem.ChipRow
+import com.erkantaylan.listenalong.core.designsystem.ConfirmDialog
+import com.erkantaylan.listenalong.core.designsystem.EmptyState
+import com.erkantaylan.listenalong.core.designsystem.FilterChip
+import com.erkantaylan.listenalong.core.designsystem.IconAction
+import com.erkantaylan.listenalong.core.designsystem.ListTools
+import com.erkantaylan.listenalong.core.designsystem.LoadError
+import com.erkantaylan.listenalong.core.designsystem.NoMatch
+import com.erkantaylan.listenalong.core.designsystem.OfflineLine
+import com.erkantaylan.listenalong.core.designsystem.Palette
+import com.erkantaylan.listenalong.core.designsystem.PlayButton
+import com.erkantaylan.listenalong.core.designsystem.PrimaryButton
+import com.erkantaylan.listenalong.core.designsystem.ProgressRing
+import com.erkantaylan.listenalong.core.designsystem.SheetHeader
+import com.erkantaylan.listenalong.core.designsystem.SheetItem
+import com.erkantaylan.listenalong.core.designsystem.SkeletonRows
+import com.erkantaylan.listenalong.core.designsystem.SortChoice
+import com.erkantaylan.listenalong.core.designsystem.SortState
+import com.erkantaylan.listenalong.core.designsystem.rememberListSearch
 import com.erkantaylan.listenalong.core.download.DownloadState
 import com.erkantaylan.listenalong.core.download.formatMb
-import com.erkantaylan.listenalong.core.player.NowPlaying
-import com.erkantaylan.listenalong.core.designsystem.Palette
+import com.erkantaylan.listenalong.core.ui.LocalOnline
+import com.erkantaylan.listenalong.core.model.PlayContext
+import com.erkantaylan.listenalong.core.model.SortOrder
+import com.erkantaylan.listenalong.core.ui.AppActions
+import com.erkantaylan.listenalong.core.ui.LocalPlaying
+import com.erkantaylan.listenalong.core.ui.LocalReports
+import com.erkantaylan.listenalong.core.ui.MusicAccessPrompt
+import com.erkantaylan.listenalong.core.ui.Refreshable
+import com.erkantaylan.listenalong.core.ui.ScrollToTop
+import com.erkantaylan.listenalong.core.ui.SongMenu
+import com.erkantaylan.listenalong.core.ui.SongRow
+import com.erkantaylan.listenalong.core.ui.songCount
 
-@OptIn(ExperimentalComposeUiApi::class, ExperimentalMaterial3Api::class)
+/** Library ▸ Songs: every song of the server as one list, searched and sorted there. */
 @Composable
-fun LibraryScreen(
-    viewModel: LibraryViewModel,
-    nowPlaying: NowPlaying,
-    actions: AppActions,
-) {
+fun LibrarySongs(viewModel: LibraryViewModel, actions: AppActions) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val downloads by viewModel.downloadState.collectAsStateWithLifecycle()
-    val listState = rememberLazyListState()
+    val list = rememberLazyListState()
+    val now = LocalPlaying.current
+    val online = LocalOnline.current
+    ScrollToTop(list)
+    val search = rememberListSearch(state.query, viewModel::onQueryChange)
+    var menu by remember { mutableStateOf(false) }
 
-    // Back clears the search before it leaves the tab.
-    BackHandler(enabled = state.query.isNotEmpty()) { viewModel.clearQuery() }
-
-    // Fetch the next page when the last rows come into view.
+    // Fetch the next page well before the last row comes into view.
     val nearEnd by remember {
         derivedStateOf {
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            last >= listState.layoutInfo.totalItemsCount - 10
+            val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            last >= list.layoutInfo.totalItemsCount - 30
         }
     }
-    LaunchedEffect(nearEnd, state.songs.size, state.canLoadMore) {
-        if (nearEnd && state.canLoadMore) viewModel.loadMore()
+    LaunchedEffect(nearEnd, state.songs.size, state.canLoadMore) { if (nearEnd && state.canLoadMore) viewModel.loadMore() }
+    // A new search or sort starts at the top.
+    var shownFor by remember { mutableStateOf(Triple(state.query, state.sort, state.brokenOnly to state.downloadedOnly)) }
+    LaunchedEffect(state.query, state.sort, state.brokenOnly, state.downloadedOnly) {
+        val next = Triple(state.query, state.sort, state.brokenOnly to state.downloadedOnly)
+        if (next != shownFor) {
+            shownFor = next
+            list.scrollToItem(0)
+        }
     }
-    // A new search starts at the top.
-    LaunchedEffect(state.query, state.sort, state.brokenOnly) { listState.scrollToItem(0) }
 
-    val label = if (state.offline) "On device" else "Library"
+    val context = if (state.offline || state.downloadedOnly) PlayContext.Downloads else PlayContext.Library
     val reports = LocalReports.current
     // In the Broken list, a song leaves as soon as its last report is withdrawn.
     val shown = remember(state.songs, state.brokenOnly, reports) {
         if (state.brokenOnly) state.songs.filter { reports[it.id].orEmpty().isNotEmpty() } else state.songs
     }
 
-    Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-        AppTopBar(
-            title = "Library",
-            subtitle = if (state.signedIn && state.total > 0) {
-                {
-                    val count = if (state.songs.size >= state.total) "${state.total} songs"
-                                else "${state.songs.size} of ${state.total} songs"
-                    Text(count, color = Palette.fg3, fontSize = 12.sp)
-                }
-            } else null,
-        ) {
-            if (state.signedIn) {
-                SortMenu(state.sort, viewModel::onSortChange)
-                IconAction(AppIcons.Download, "Download all shown", tag = "download-all",
-                           enabled = !state.offline && state.total > 0) { viewModel.prepareBulk() }
-            }
-        }
-
-        if (!state.signedIn) {
-            SignInNeeded(actions)
-            return@Column
-        }
-
-        TextInput(
-            value = state.query,
-            onValueChange = viewModel::onQueryChange,
-            placeholder = "Search title or artist",
-            tag = "search",
-            leadingIcon = AppIcons.Search,
-            imeAction = ImeAction.Search,
-            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp),
-            trailing = if (state.query.isNotEmpty()) {
-                { IconAction(AppIcons.Close, "Clear search", size = 36.dp, iconSize = 18.dp) { viewModel.clearQuery() } }
-            } else null,
-        )
-        BrokenFilter(state.brokenOnly, LocalReports.current.size, viewModel::onBrokenOnlyChange)
-        MusicAccessPrompt(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp))
-        if (state.offline) {
-            Alert(
-                "Offline — showing the ${state.songs.size} songs on this device.",
-                AlertKind.WARNING, icon = AppIcons.CloudOff,
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp),
-            )
-        }
-
-        when {
-            state.loading -> Centre { CircularProgressIndicator(color = Palette.accentFg) }
-
-            state.error != null && state.songs.isEmpty() -> EmptyState(
-                title = "Cannot reach the library",
-                body = state.error,
-                icon = AppIcons.CloudOff,
-            ) { SecondaryButton("Retry", viewModel::refresh, tag = "retry") }
-
-            state.songs.isEmpty() -> EmptyState(
-                title = when {
-                    state.query.isNotBlank() -> "Nothing matches."
-                    state.brokenOnly && state.offline -> "None of the songs on this device are marked as broken."
-                    state.brokenOnly -> "No songs are marked as broken."
-                    state.offline -> "No songs on this device yet."
-                    else -> "The library is empty."
-                },
-                icon = when {
-                    state.query.isNotBlank() -> AppIcons.Search
-                    state.brokenOnly -> AppIcons.Warning
-                    else -> AppIcons.MusicNote
-                },
-            )
-
-            else -> PullToRefreshBox(
-                isRefreshing = state.refreshing,
-                onRefresh = viewModel::refresh,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                LazyColumn(
-                    Modifier.fillMaxSize(),
-                    state = listState,
-                    contentPadding = PaddingValues(bottom = 16.dp),
+    Refreshable(state.refreshing, viewModel::refresh) {
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 16.dp)) {
+            item(key = "tools", contentType = "tools") {
+                ListTools(
+                    search, state.query, viewModel::onQueryChange, "Search songs",
+                    SortState(
+                        listOf(
+                            // A search in the default order is the server's best match first.
+                            SortChoice(SortOrder.RECENT.param, if (state.query.isBlank() || state.brokenOnly) "Recently added" else "Best match", directional = false),
+                            SortChoice(SortOrder.TITLE.param, "Title", directional = false), SortChoice(SortOrder.ARTIST.param, "Artist", directional = false),
+                        ),
+                        state.sort.param, true,
+                    ) { key -> viewModel.onSortChange(SortOrder.entries.first { it.param == key }) },
+                    count = if (state.total > 0) (if (state.brokenOnly) songCount(shown.size) else songCount(state.total)) else "",
                 ) {
-                    item(key = "play-all") {
-                        PlayAllBar(
-                            playEnabled = shown.isNotEmpty(),
-                            onPlay = { actions.play(shown, 0, label, false) },
-                            onShuffle = { actions.play(shown, 0, label, true) },
+                    IconAction(AppIcons.Shuffle, "Shuffle play", tag = "shuffle-all", enabled = shown.isNotEmpty(),
+                               toggled = if (now.contextKey == context.key) now.shuffle else null) {
+                        actions.shufflePlay(now, context, shown, viewModel.rest())
+                    }
+                    PlayButton(now.contextKey == context.key && now.playing, { actions.playOrPause(now, context, shown, viewModel.rest()) }, size = 40.dp,
+                               enabled = shown.isNotEmpty())
+                }
+            }
+            item(key = "chips", contentType = "chips") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ChipRow(Modifier.weight(1f)) {
+                        FilterChip("Downloaded", state.downloadedOnly, { viewModel.onDownloadedOnlyChange(!state.downloadedOnly) }, tag = "filter:downloaded")
+                        FilterChip("Broken", state.brokenOnly, { viewModel.onBrokenOnlyChange(!state.brokenOnly) }, tag = "filter:broken", count = reports.size)
+                    }
+                    IconAction(AppIcons.More, "More actions for this list", tag = "menu:songs", tint = Palette.fg3, modifier = Modifier.padding(end = 8.dp)) { menu = true }
+                }
+            }
+            item(key = "notices", contentType = "notices") {
+                MusicAccessPrompt(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                if (state.offline || !online) OfflineLine("Offline. Showing what is on this phone.")
+            }
+            when {
+                state.loading -> item(key = "loading") { SkeletonRows(10) }
+                state.error != null && state.songs.isEmpty() -> item(key = "error") { LoadError("The library could not be loaded: ${state.error}", viewModel::refresh) }
+                shown.isEmpty() && !state.refreshing -> item(key = "empty") {
+                    when {
+                        state.query.isNotBlank() -> NoMatch("songs", state.query) { viewModel.clearQuery(); search.open = false }
+                        state.brokenOnly -> EmptyState("No songs are marked as broken.") {
+                            com.erkantaylan.listenalong.core.designsystem.SecondaryButton("Show all songs", { viewModel.onBrokenOnlyChange(false) }, tag = "show-all")
+                        }
+                        state.offline || state.downloadedOnly -> EmptyState("Nothing is downloaded yet.", "Download a song from its ⋮ menu, or a whole playlist on its page. It then plays with no connection.")
+                        else -> EmptyState("The library is empty.")
+                    }
+                }
+                else -> {
+                    items(shown, key = { it.id }, contentType = { "song" }) { song ->
+                        val status = downloads.stateOf(song.id)
+                        val playable = online || status is DownloadState.Done
+                        SongRow(
+                            tag = "song:${song.id}", song = song, download = status, unavailable = if (playable) null else "not on this device",
+                            onClick = if (playable) {
+                                { actions.play(shown, shown.indexOfFirst { it.id == song.id }.coerceAtLeast(0), context, false, viewModel.rest()) }
+                            } else null,
+                            onMenu = { actions.songMenu(SongMenu(song)) },
+                            onCancelDownload = { viewModel.cancel(song) },
+                            detail = if (state.brokenOnly) reports[song.id]?.let { ReportReasons.lines(it).joinToString("\n") } else null,
                         )
                     }
-                    itemsIndexed(shown, key = { _, song -> song.id }) { i, song ->
-                        val download = downloads.stateOf(song.id)
-                        SongRow(
-                            index = i,
-                            count = shown.size,
-                            tag = "song:${song.id}",
-                            title = song.title,
-                            artist = song.artist,
-                            durationSec = song.durationSec,
-                            download = download,
-                            current = nowPlaying.songId == song.id,
-                            currentPlaying = nowPlaying.isPlaying,
-                            onClick = { actions.play(shown, i, label, false) },
-                            onDownload = {
-                                actions.beforeDownload()
-                                viewModel.download(song)
-                            },
-                            onCancelDownload = { viewModel.cancel(song) },
-                            reportSong = song,
-                            detail = if (state.brokenOnly) reports[song.id]?.let { ReportReasons.lines(it).joinToString("\n") } else null,
-                        ) { dismiss ->
-                            MenuEntry("Add to playlist", AppIcons.PlaylistAdd, "menu-add-to-playlist",
-                                      enabled = !state.offline) {
-                                dismiss(); actions.addToPlaylist(listOf(song))
-                            }
-                            when (download) {
-                                is DownloadState.Absent, is DownloadState.Failed ->
-                                    MenuEntry("Download", AppIcons.Download, "menu-download", enabled = !state.offline) {
-                                        dismiss(); actions.beforeDownload(); viewModel.download(song)
-                                    }
-                                is DownloadState.Queued, is DownloadState.InProgress ->
-                                    MenuEntry("Cancel download", AppIcons.Close, "menu-cancel") {
-                                        dismiss(); viewModel.cancel(song)
-                                    }
-                                is DownloadState.Done ->
-                                    MenuEntry("Open in another app", AppIcons.OpenInNew, "menu-open") {
-                                        dismiss(); actions.openExternal(download.local)
-                                    }
-                            }
-                        }
-                    }
-                    item(key = "footer") {
+                    item(key = "footer", contentType = "footer") {
                         when {
-                            state.loadingMore -> Box(Modifier.fillMaxWidth().padding(16.dp),
-                                                     contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(color = Palette.accentFg, strokeWidth = 2.dp)
+                            state.loadingMore || state.canLoadMore -> Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                                ProgressRing(null, Modifier.size(24.dp), stroke = 2.5.dp)
                             }
-                            state.error != null -> Text(
-                                "${state.error} · tap to retry",
-                                color = Palette.danger, fontSize = 13.sp, textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth().clickable { viewModel.refresh() }
-                                    .padding(16.dp),
-                            )
+                            state.error != null -> LoadError("The rest could not be loaded: ${state.error}", viewModel::refresh)
                         }
                     }
                 }
@@ -251,106 +171,47 @@ fun LibraryScreen(
         }
     }
 
+    if (menu) {
+        AppSheet({ menu = false }, tag = "songs-sheet", header = { SheetHeader("Songs", songCount(state.total)) }) { close ->
+            val can = state.signedIn && !state.offline && !state.downloadedOnly && state.total > 0
+            SheetItem(
+                if (state.query.isBlank()) "Download all" else "Download all of these", AppIcons.Download, "download-all",
+                if (state.offline) "Needs a connection" else null, enabled = can,
+            ) { close { viewModel.prepareBulk() } }
+        }
+    }
+    BulkDialog(state, viewModel, actions)
+}
+
+/** "Download all": counting, then a confirm with the number and a rough size. */
+@Composable
+private fun BulkDialog(state: LibraryUiState, viewModel: LibraryViewModel, actions: AppActions) {
     when (val bulk = state.bulk) {
         null -> Unit
-        BulkUi.Preparing -> ConfirmDialog(
-            title = "Download all shown",
-            text = "Counting songs…",
-            confirmLabel = "Download",
-            onConfirm = {},
-            onDismiss = viewModel::dismissBulk,
-        )
+        BulkUi.Preparing -> ConfirmDialog("Download all", "Counting songs…", "Download", onConfirm = {}, onDismiss = viewModel::dismissBulk)
         is BulkUi.Error -> ConfirmDialog(
-            title = "Download all shown",
-            text = "Could not list the songs: ${bulk.message}",
-            confirmLabel = "Retry",
-            onConfirm = viewModel::prepareBulk,
-            onDismiss = viewModel::dismissBulk,
+            "Download all", "Could not list the songs: ${bulk.message}", "Try again", onConfirm = viewModel::prepareBulk, onDismiss = viewModel::dismissBulk,
         )
         is BulkUi.Ready -> {
             val plan = bulk.plan
             if (plan.count == 0) {
                 ConfirmDialog(
-                    title = "Nothing to download",
-                    text = "All ${plan.alreadyHave} songs in this list are already on the device or queued.",
-                    confirmLabel = "OK",
-                    onConfirm = viewModel::dismissBulk,
-                    onDismiss = viewModel::dismissBulk,
-                    showCancel = false,
+                    "Nothing to download", "All ${plan.alreadyHave} songs in this list are already on this phone or queued.", "OK",
+                    onConfirm = viewModel::dismissBulk, onDismiss = viewModel::dismissBulk, showCancel = false,
                 )
             } else {
                 val text = buildString {
-                    append("Download ${plan.count} song${if (plan.count == 1) "" else "s"}")
-                    if (state.query.isNotBlank()) append(" matching \"${state.query.trim()}\"")
-                    append("?\n\nAbout ${formatMb(plan.estimatedMb)} (roughly 1 MB per minute of audio)")
-                    if (plan.unknownDurations > 0) {
-                        append("; ${plan.unknownDurations} with no duration counted as 4 minutes each")
-                    }
-                    append(".")
-                    if (plan.alreadyHave > 0) append("\n\n${plan.alreadyHave} already on the device or queued are skipped.")
+                    append("Download ${songCount(plan.count)}")
+                    if (state.query.isNotBlank()) append(" matching “${state.query.trim()}”")
+                    append("? About ${formatMb(plan.estimatedMb)}.")
+                    if (plan.alreadyHave > 0) append(" ${plan.alreadyHave} already on this phone or queued are skipped.")
                 }
-                ConfirmDialog(
-                    title = "Download all shown",
-                    text = text,
-                    confirmLabel = "Download ${plan.count}",
-                    onConfirm = {
-                        actions.beforeDownload()
-                        actions.queued(viewModel.confirmBulk())
-                    },
-                    onDismiss = viewModel::dismissBulk,
-                )
+                ConfirmDialog("Download all", text, "Download", onConfirm = {
+                    actions.beforeDownload()
+                    val n = viewModel.confirmBulk()
+                    actions.message("${songCount(n)} queued")
+                }, onDismiss = viewModel::dismissBulk)
             }
         }
-    }
-}
-
-/** "All songs" / "Broken n": the web library's tabs, as its joined segmented control. */
-@Composable
-private fun BrokenFilter(brokenOnly: Boolean, count: Int, onChange: (Boolean) -> Unit) {
-    SegmentedControl(
-        segments = listOf(
-            Segment("All songs", "filter:all"),
-            Segment("Broken", "filter:broken", icon = AppIcons.Warning, count = count.takeIf { it > 0 }, countTone = BadgeTone.WARNING),
-        ),
-        selected = if (brokenOnly) 1 else 0,
-        onSelect = { onChange(it == 1) },
-        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp),
-    )
-}
-
-/** `select.form-control` for the sort order, as an icon button with a menu. */
-@Composable
-private fun SortMenu(sort: SortOrder, onChange: (SortOrder) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconAction(AppIcons.Sort, "Sort: ${sort.label}", tag = "sort") { open = true }
-        AppDropdownMenu(open, onDismissRequest = { open = false }) {
-            SortOrder.entries.forEach { option ->
-                MenuEntry(
-                    option.label,
-                    if (option == sort) AppIcons.DownloadDone else AppIcons.Sort,
-                    "sort:${option.param}",
-                ) {
-                    open = false
-                    onChange(option)
-                }
-            }
-        }
-    }
-}
-
-/**
- * First launch, signed out, or the session ended: the library and playlists
- * need a sign-in. Downloaded songs still play from On device meanwhile.
- */
-@Composable
-fun SignInNeeded(actions: AppActions, what: String = "The music library") {
-    EmptyState(
-        title = "Sign in",
-        body = "$what needs your listen-along account. Sign in on ${actions.serverName()}'s sign-in page; " +
-            "songs on this device play without it.",
-        icon = AppIcons.Lock,
-    ) {
-        PrimaryButton("Sign in", actions.signIn, tag = "sign-in")
     }
 }

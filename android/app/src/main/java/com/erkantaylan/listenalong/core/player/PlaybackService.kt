@@ -15,6 +15,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -59,6 +60,14 @@ class PlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var connectivity: Connectivity
+    /** The item that was current before the last event, to take a hand-added song out once it was played. */
+    private var lastItem: QueueRules.Item? = null
+    /** The shuffled play order as item ids ([QueueRules.shuffled]); empty while shuffle is off. */
+    private var shuffleOrder: List<String> = emptyList()
+    private val heard = Heard()
+
+    /** Songs that failed since one last played. */
+    private var failedInARow = 0
 
     /** The item index before the last transition, to tell "previous" from "next". */
     private var lastIndex = C.INDEX_UNSET
@@ -94,6 +103,13 @@ class PlaybackService : MediaLibraryService() {
                 if (stream && PlayQueue.meansUnreachable(error.errorCode, status)) {
                     connectivity.reportServerUnreachable()
                 }
+                // Every song fails (the account may no longer listen): stop asking. Radio's rounds never run out by themselves.
+                if (++failedInARow >= MAX_FAILED_IN_A_ROW) {
+                    failedInARow = 0
+                    Log.w(TAG, "Stopped after $MAX_FAILED_IN_A_ROW songs that could not be played")
+                    player.pause()
+                    return
+                }
                 val target = nextIndex(player, index, forward = true, onlyLocal = !connectivity.online.value)
                 if (target != C.INDEX_UNSET) {
                     player.seekTo(target, 0L)
@@ -108,12 +124,21 @@ class PlaybackService : MediaLibraryService() {
                 skipStreamsIfOffline(player, cameFrom = previous)
             }
 
+            override fun onEvents(changed: Player, what: Player.Events) {
+                if (what.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_IS_PLAYING_CHANGED)) {
+                    tidyQueue(player, shuffleTurned = what.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED))
+                }
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 when (playbackState) {
                     // The buffer ran out (or a stream is starting) with no connection: move on now
                     // rather than wait for the read to time out.
                     Player.STATE_BUFFERING -> skipStreamsIfOffline(player, cameFrom = C.INDEX_UNSET)
-                    Player.STATE_READY -> if (!MediaItems.isLocal(player.currentMediaItem)) connectivity.reportServerReachable()
+                    Player.STATE_READY -> {
+                        failedInARow = 0
+                        if (!MediaItems.isLocal(player.currentMediaItem)) connectivity.reportServerReachable()
+                    }
                 }
             }
         })
@@ -144,6 +169,66 @@ class PlaybackService : MediaLibraryService() {
                 setSmallIcon(R.drawable.ic_stat_music)
             }
         )
+    }
+
+    /**
+     * Keeps the queue as [QueueRules] says, after any change by anyone: a
+     * hand-added song that was played leaves, the ones that wait stand right
+     * after the current song, and with shuffle on the play order is ours, not a
+     * new dice roll. A change made here comes back as another event, which then
+     * finds nothing to do.
+     */
+    private fun tidyQueue(player: ExoPlayer, shuffleTurned: Boolean) {
+        val index = player.currentMediaItemIndex
+        if (player.mediaItemCount == 0 || index !in 0 until player.mediaItemCount) {
+            lastItem = null
+            shuffleOrder = emptyList()
+            return
+        }
+        var items = List(player.mediaItemCount) { i -> player.getMediaItemAt(i).let { QueueRules.Item(MediaItems.entryId(it), MediaItems.isManual(it)) } }
+        val current = items[index]
+        heard.follow(items, shuffleOrder.ifEmpty { items.map { it.id } }, current, player.repeatMode == Player.REPEAT_MODE_ALL, player.isPlaying)
+        val before = lastItem
+        lastItem = current
+        if (before != null && before.manual && before.id != current.id) {
+            val played = items.indexOfFirst { it.id == before.id }
+            if (played >= 0) {
+                player.removeMediaItem(played)
+                items = items.filterIndexed { i, _ -> i != played }
+            }
+        }
+        for (move in QueueRules.tidy(items, items.indexOf(current))) {
+            player.moveMediaItem(move.from, move.to)
+            items = items.toMutableList().apply { add(move.to, removeAt(move.from)) }
+        }
+        // Indices moved: "previous or next" is told from here on.
+        lastIndex = player.currentMediaItemIndex
+
+        if (!player.shuffleModeEnabled) {
+            shuffleOrder = emptyList()
+            return
+        }
+        // Turned on while a list plays: what was heard stays, the rest is shuffled. A list started shuffled begins with its song.
+        val soFar = if (shuffleTurned && shuffleOrder.isEmpty()) heard.upTo(current.id) else shuffleOrder
+        val order = QueueRules.shuffled(soFar, items, current.id)
+        shuffleOrder = order
+        val places = items.withIndex().associate { (i, item) -> item.id to i }
+        val wanted = IntArray(order.size) { places.getValue(order[it]) }
+        if (!wanted.contentEquals(playOrder(player))) {
+            player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(wanted, /* randomSeed = */ 0L))
+        }
+    }
+
+    /** The player's shuffled order, as indices. */
+    private fun playOrder(player: Player): IntArray {
+        val timeline = player.currentTimeline
+        val out = ArrayList<Int>(timeline.windowCount)
+        var i = timeline.getFirstWindowIndex(true)
+        while (i != C.INDEX_UNSET && out.size < timeline.windowCount) {
+            out += i
+            i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, true)
+        }
+        return out.toIntArray()
     }
 
     /**
@@ -225,5 +310,6 @@ class PlaybackService : MediaLibraryService() {
 
     private companion object {
         const val TAG = "PlaybackService"
+        const val MAX_FAILED_IN_A_ROW = 20
     }
 }

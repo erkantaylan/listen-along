@@ -6,7 +6,10 @@ import com.erkantaylan.listenalong.core.data.PlaylistDownloads
 import com.erkantaylan.listenalong.core.data.PlaylistRepository
 import com.erkantaylan.listenalong.core.domain.DownloadedPlaylist
 import com.erkantaylan.listenalong.core.domain.PlaylistDownloadStatus
-import com.erkantaylan.listenalong.core.domain.sortedForDevice
+import com.erkantaylan.listenalong.core.domain.ListRules
+import com.erkantaylan.listenalong.core.domain.SortBy
+import com.erkantaylan.listenalong.core.domain.SortKey
+import com.erkantaylan.listenalong.core.data.ListPrefs
 import com.erkantaylan.listenalong.core.domain.toSong
 import com.erkantaylan.listenalong.core.download.DownloadSnapshot
 import com.erkantaylan.listenalong.core.download.Downloads
@@ -35,12 +38,13 @@ data class DeviceListPlaylist(
 
 data class OnDeviceUi(
     val query: String = "",
+    val sort: SortBy = SortBy(SortKey.DATE_ADDED),
     val snapshot: DownloadSnapshot = DownloadSnapshot(),
     /** Downloaded playlists first (Spotify's "Downloaded" shelf), in the order they were turned on. */
     val playlists: List<DeviceListPlaylist> = emptyList(),
     /**
      * Songs downloaded on their own: the user's downloads, and anything no
-     * available downloaded playlist holds; matching [query], artist then title.
+     * available downloaded playlist holds; matching [query], as sorted.
      */
     val songs: List<LocalSong> = emptyList(),
     /** Every downloaded song (for "Play all"), matching [query]. */
@@ -64,36 +68,40 @@ class OnDeviceViewModel(
     private val playlistDownloads: PlaylistDownloads,
     statuses: StateFlow<Map<String, PlaylistDownloadStatus>>,
     private val repo: PlaylistRepository,
+    private val prefs: ListPrefs? = null,
 ) : ViewModel() {
+
+    private val sort = MutableStateFlow(prefs?.sort(PREF, ListRules.DOWNLOAD_SORTS) ?: SortBy(SortKey.DATE_ADDED))
 
     private val query = MutableStateFlow("")
     private val refreshing = MutableStateFlow(false)
 
     val state: StateFlow<OnDeviceUi> = combine(
-        downloads.snapshots, query, refreshing, playlistDownloads.playlists, statuses,
-    ) { snapshot, q, busy, records, status ->
-        build(snapshot, q, busy, records, status)
+        downloads.snapshots, combine(query, sort, ::Pair), refreshing, playlistDownloads.playlists, statuses,
+    ) { snapshot, (q, by), busy, records, status ->
+        build(snapshot, q, by, busy, records, status)
     }.stateIn(
         viewModelScope, SharingStarted.Eagerly,
-        build(downloads.snapshot(), "", false, playlistDownloads.playlists.value, statuses.value),
+        build(downloads.snapshot(), "", sort.value, false, playlistDownloads.playlists.value, statuses.value),
     )
 
     private fun build(
         snapshot: DownloadSnapshot,
         q: String,
+        by: SortBy,
         busy: Boolean,
         records: List<DownloadedPlaylist>,
         status: Map<String, PlaylistDownloadStatus>,
     ): OnDeviceUi {
         val known = repo.cachedPlaylists().orEmpty().associateBy { it.id }
         val held = records.filter { !it.unavailable }.flatMapTo(HashSet()) { it.wanted }
-        val all = sortedForDevice(snapshot.downloaded.values, q)
-        val needle = q.trim().lowercase()
+        val all = ListRules.downloads(snapshot.downloaded.values, q, by)
         val lists = records
             .map { DeviceListPlaylist(it, known[it.id], status[it.id] ?: PlaylistDownloadStatus.Off) }
-            .filter { needle.isEmpty() || it.name.lowercase().contains(needle) }
+            .let { ListRules.search(it, q) { p -> p.name } }
         return OnDeviceUi(
             query = q,
+            sort = by,
             snapshot = snapshot,
             playlists = lists,
             songs = all.filter { it.manual || it.songId !in held },
@@ -104,6 +112,11 @@ class OnDeviceViewModel(
 
     fun onQueryChange(text: String) {
         query.value = text
+    }
+
+    fun sortBy(key: SortKey) {
+        sort.update { it.choose(key) }
+        prefs?.setSort(PREF, sort.value)
     }
 
     fun refresh() {
@@ -135,6 +148,10 @@ class OnDeviceViewModel(
         viewModelScope.launch {
             if (downloads.delete(song)) messages.say("Deleted") else needsConsent(song)
         }
+    }
+
+    private companion object {
+        const val PREF = "downloads"
     }
 
     /** The downloaded playlists that hold [songId] (deleting it from the phone: it would come back). */

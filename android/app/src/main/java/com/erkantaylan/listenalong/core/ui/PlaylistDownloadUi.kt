@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.sp
 import com.erkantaylan.listenalong.core.designsystem.DownloadMark
 import com.erkantaylan.listenalong.core.designsystem.DownloadMarkIcon
 import com.erkantaylan.listenalong.core.designsystem.Palette
+import com.erkantaylan.listenalong.core.designsystem.Type
 import com.erkantaylan.listenalong.core.domain.PlaylistDownloadStatus
 import com.erkantaylan.listenalong.core.domain.PlaylistDownloadStatus.Downloaded
 import com.erkantaylan.listenalong.core.domain.PlaylistDownloadStatus.Downloading
@@ -59,10 +60,25 @@ fun PlaylistDownloadLine(status: PlaylistDownloadStatus, modifier: Modifier = Mo
             DownloadMarkIcon(it, size = markSize)
             Spacer(Modifier.width(5.dp))
         }
-        Text(
-            statusText(status),
-            color = if (status is Failed) Palette.danger else Palette.fg3,
-            fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        Text(statusText(status), style = Type.meta, color = if (status is Failed) Palette.danger else Palette.fg3, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Turning a playlist's Download off: keep the songs (they become yours) or remove the ones it downloaded. */
+@Composable
+fun StopDownloadDialog(name: String, unavailable: Boolean, onDismiss: () -> Unit, onStop: (removeFiles: Boolean) -> Unit) {
+    com.erkantaylan.listenalong.core.designsystem.AppDialog(
+        "Stop downloading “$name”?", onDismiss,
+        buttons = {
+            com.erkantaylan.listenalong.core.designsystem.DialogDismiss(onDismiss)
+            com.erkantaylan.listenalong.core.designsystem.SecondaryButton("Keep songs", { onStop(false) }, tag = "stop-keep", compact = true, outlined = true)
+            com.erkantaylan.listenalong.core.designsystem.DangerButton("Remove", { onStop(true) }, tag = "stop-remove", compact = true, solid = true)
+        },
+    ) {
+        com.erkantaylan.listenalong.core.designsystem.DialogText(
+            (if (unavailable) "This playlist was deleted or made private, so it is no longer synced. Its songs are still on this phone. "
+             else "New songs of this playlist will no longer be downloaded. ") +
+                "Remove the songs it downloaded too? Songs you downloaded yourself, and songs another downloaded playlist holds, stay.",
         )
     }
 }

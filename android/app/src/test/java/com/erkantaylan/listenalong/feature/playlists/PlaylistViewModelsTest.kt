@@ -47,7 +47,7 @@ class PlaylistViewModelsTest {
 
     private fun listVm() = PlaylistsViewModel(MutableStateFlow(signedIn()), network, repo, messages)
     private val playlistDownloads = com.erkantaylan.listenalong.core.data.PlaylistDownloads(
-        MemoryTextStore(), { api }, repo, downloads, com.erkantaylan.listenalong.testing.FakePrefs(), { network.network.value },
+        MemoryTextStore(), { api }, repo, downloads, com.erkantaylan.listenalong.testing.FakePrefs(), { network.network.value }, account = { "u1" },
     )
     private fun detailVm(id: String = "p1") = PlaylistViewModel(
         id, network, repo, downloads, messages, playlistDownloads, kotlinx.coroutines.flow.MutableStateFlow(emptyMap()),
@@ -122,6 +122,29 @@ class PlaylistViewModelsTest {
         vm.commitPendingRemoval(first.entryId)
         assertTrue(api.calls.contains("remove:p1:${first.entryId}"))
         assertEquals(2, api.entries["p1"]!!.size)
+    }
+
+    @Test
+    fun `a list loaded while a removal waits neither shows the song nor doubles it on Undo`() {
+        val vm = detailVm()
+        val first = vm.state.value.entries.first()
+        vm.remove(first)
+        vm.refresh()
+        assertEquals(2, vm.state.value.entries.size)
+        vm.undoRemove()
+        assertEquals(vm.state.value.entries.map { it.entryId }.distinct(), vm.state.value.entries.map { it.entryId })
+        assertEquals(first.entryId, vm.state.value.entries.first().entryId)
+        assertEquals(3, vm.state.value.entries.size)
+    }
+
+    @Test
+    fun `a song added from elsewhere shows, and a downloaded playlist asks the server before it syncs`() {
+        val vm = detailVm()
+        vm.startDownload()
+        api.calls.clear()
+        kotlinx.coroutines.CoroutineScope(main.dispatcher).launch { repo.add("p1", listOf("s3")) }
+        assertEquals(4, vm.state.value.entries.size)
+        assertEquals("once for the page, once by the sync", 2, api.calls.count { it == "songs:p1" })
     }
 
     @Test

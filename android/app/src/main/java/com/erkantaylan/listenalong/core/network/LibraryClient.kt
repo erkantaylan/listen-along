@@ -181,6 +181,26 @@ class LibraryClient(
             }
         }
 
+    override suspend fun setPinned(id: String, pinned: Boolean) = withContext(Dispatchers.IO) {
+        sendJson(if (pinned) "PUT" else "DELETE", playlistUrl(id, "pin"), if (pinned) JsonObject(emptyMap()) else null) { }
+    }
+
+    // --- Artists and Radio ---------------------------------------------------
+    // backend/src/features/artists and features/radio; both leave out songs with an open report.
+
+    override suspend fun artists(): List<com.erkantaylan.listenalong.core.model.Artist> = withContext(Dispatchers.IO) {
+        getJson(endpoint("api/artists")) { apiJson.decodeFromString<com.erkantaylan.listenalong.core.model.ArtistList>(it).artists }
+    }
+
+    override suspend fun artistSongs(key: String): com.erkantaylan.listenalong.core.model.ArtistSongs = withContext(Dispatchers.IO) {
+        val url = endpoint("api/artists").newBuilder().addPathSegment(key).addPathSegment("songs").build()
+        getJson(url) { apiJson.decodeFromString<com.erkantaylan.listenalong.core.model.ArtistSongs>(it) }
+    }
+
+    override suspend fun stationSongs(): List<Song> = withContext(Dispatchers.IO) {
+        getJson(endpoint("api/stations/all/songs")) { apiJson.decodeFromString<com.erkantaylan.listenalong.core.model.StationSongs>(it).songs }
+    }
+
     private fun playlistUrl(id: String, vararg rest: String): HttpUrl =
         endpoint("api/playlists").newBuilder()
             .addPathSegment(id)

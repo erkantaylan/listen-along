@@ -9,7 +9,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -20,7 +19,6 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -106,18 +104,18 @@ class MainActivity : ComponentActivity(), PlatformActions {
             applyDebugOverride(intent)
             handleSignInRedirect(intent)
         }
-        openPlayerRequest = intent?.getBooleanExtra(AppEntry.EXTRA_OPEN_PLAYER, false) == true
+        // Once as well: turning the phone must not open a player that was closed.
+        openPlayerRequest = savedInstanceState == null && intent?.getBooleanExtra(AppEntry.EXTRA_OPEN_PLAYER, false) == true
         musicAccess = container.sink.canSeeAllFiles
         musicPromptDismissed = container.musicAccessPrefs.getBoolean(PREF_PROMPT_DISMISSED, false)
 
         setContent {
             ListenAlongTheme {
-                // Insets handled once, here: every screen draws inside the
-                // safe area and the tab bar sits above the system navigation.
-                // Test tags double as resource ids, so uiautomator (and adb
+                // Edge to edge: the shell and the player's sheets keep clear of
+                // the system bars themselves. Test tags double as resource ids, so uiautomator (and adb
                 // scripts) can find every tab, row and button.
                 Box(
-                    Modifier.fillMaxSize().background(Palette.page).safeDrawingPadding()
+                    Modifier.fillMaxSize().background(Palette.page)
                         .semantics { testTagsAsResourceId = true }
                 ) {
                     AppUi(
@@ -257,7 +255,7 @@ class MainActivity : ComponentActivity(), PlatformActions {
         }
     }
 
-    override fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+    private fun toast(text: String) = container.messages.say(text)
 
     // --- Music access -------------------------------------------------------
 

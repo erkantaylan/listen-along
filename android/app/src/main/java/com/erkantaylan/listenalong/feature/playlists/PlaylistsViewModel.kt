@@ -2,7 +2,12 @@ package com.erkantaylan.listenalong.feature.playlists
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.erkantaylan.listenalong.core.data.ListPrefs
 import com.erkantaylan.listenalong.core.data.PlaylistRepository
+import com.erkantaylan.listenalong.core.data.Recents
+import com.erkantaylan.listenalong.core.domain.ListRules
+import com.erkantaylan.listenalong.core.domain.SortBy
+import com.erkantaylan.listenalong.core.domain.SortKey
 import com.erkantaylan.listenalong.core.data.ServerConfig
 import com.erkantaylan.listenalong.core.model.Playlist
 import com.erkantaylan.listenalong.core.domain.PlaylistDownloadStatus
@@ -26,7 +31,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The web sidebar's filter (one at a time): the server's `isOwner` and `visibility`, never a guess. */
+/** Whose playlists (chips that exclude each other; none on means everything): the server's `isOwner` and `visibility`, never a guess. */
 enum class OwnerFilter(val label: String) { ALL("All"), MINE("Mine"), PUBLIC("Public"), PRIVATE("Private") }
 
 data class PlaylistsUi(
@@ -43,10 +48,14 @@ data class PlaylistsUi(
     /** Showing the cached list: the server could not be reached. Read-only. */
     val fromCache: Boolean = false,
     val savedAt: Long? = null,
+    val query: String = "",
+    val sort: SortBy = SortBy(SortKey.RECENTLY_PLAYED),
+    /** When each playlist was last played on this phone (core/data/RecentsStore). */
+    val playedAt: Map<String, Long> = emptyMap(),
 ) {
-    /** The playlists the filter lets through, in the list's order (yours first). */
-    val shown: List<Playlist>
-        get() = playlists.filter {
+    /** What the chips and the search let through, pinned first, then as sorted. */
+    val shown: List<Playlist> by lazy {
+        val filtered = playlists.filter {
             when (filter) {
                 OwnerFilter.ALL -> true
                 OwnerFilter.MINE -> it.isOwner
@@ -54,6 +63,8 @@ data class PlaylistsUi(
                 OwnerFilter.PRIVATE -> it.isPrivate
             } && (!downloadedOnly || it.id in downloads)
         }
+        ListRules.playlists(filtered, query, sort, playedAt)
+    }
 }
 
 /**
@@ -70,9 +81,15 @@ class PlaylistsViewModel(
     statuses: StateFlow<Map<String, PlaylistDownloadStatus>> = kotlinx.coroutines.flow.MutableStateFlow(emptyMap()),
     /** After the list was loaded from the server: downloaded playlists sync too. */
     private val onRefreshed: () -> Unit = {},
+    private val recents: StateFlow<Recents> = kotlinx.coroutines.flow.MutableStateFlow(Recents()),
+    private val prefs: ListPrefs? = null,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(PlaylistsUi(signedIn = config.value.signedIn))
+    private fun fresh(signedIn: Boolean) = PlaylistsUi(
+        signedIn = signedIn, playedAt = recents.value.playlistsAt, sort = prefs?.sort(PREF, ListRules.PLAYLISTS_SORTS) ?: SortBy(SortKey.RECENTLY_PLAYED),
+    )
+
+    private val _state = MutableStateFlow(fresh(config.value.signedIn))
     val state: StateFlow<PlaylistsUi> = _state.asStateFlow()
 
     private val _opened = MutableSharedFlow<String>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -88,9 +105,10 @@ class PlaylistsViewModel(
             if (_state.value.signedIn) _state.update { it.copy(playlists = list) }
         }.launchIn(viewModelScope)
         statuses.onEach { map -> _state.update { it.copy(downloads = map) } }.launchIn(viewModelScope)
+        recents.onEach { r -> _state.update { it.copy(playedAt = r.playlistsAt) } }.launchIn(viewModelScope)
         refresh(initial = true)
         config.drop(1).distinctUntilChanged().onEach {
-            _state.value = PlaylistsUi(signedIn = it.signedIn, downloads = _state.value.downloads)
+            _state.value = fresh(it.signedIn).copy(downloads = _state.value.downloads)
             refresh(initial = true)
         }.launchIn(viewModelScope)
         network.online.drop(1).filter { it }.onEach {
@@ -101,7 +119,7 @@ class PlaylistsViewModel(
     fun refresh(initial: Boolean = false) {
         listJob?.cancel()
         if (!config.value.signedIn) {
-            _state.value = PlaylistsUi(signedIn = false)
+            _state.value = fresh(false)
             return
         }
         if (initial && _state.value.playlists.isEmpty()) {
@@ -126,6 +144,16 @@ class PlaylistsViewModel(
         }
     }
 
+    fun onQueryChange(query: String) {
+        _state.update { it.copy(query = query) }
+    }
+
+    fun sortBy(key: SortKey) {
+        val next = _state.value.sort.choose(key)
+        prefs?.setSort(PREF, next)
+        _state.update { it.copy(sort = next) }
+    }
+
     fun setDownloadedOnly(on: Boolean) {
         _state.update { it.copy(downloadedOnly = on) }
     }
@@ -142,20 +170,6 @@ class PlaylistsViewModel(
         _opened.tryEmit(created.id)
     }
 
-    fun rename(playlist: Playlist, name: String) = mutate("rename the playlist") {
-        repo.rename(playlist.id, name)
-    }
-
-    fun toggleVisibility(playlist: Playlist) = mutate("change the visibility") {
-        val updated = repo.setVisibility(playlist.id, if (playlist.isPrivate) Visibility.PUBLIC else Visibility.PRIVATE)
-        messages.say(visibilityMessage(updated))
-    }
-
-    fun delete(playlist: Playlist) = mutate("delete the playlist") {
-        repo.delete(playlist.id)
-        messages.say("Deleted ${playlist.displayName}")
-    }
-
     private fun mutate(what: String, block: suspend () -> Unit) {
         viewModelScope.launch {
             try {
@@ -169,6 +183,8 @@ class PlaylistsViewModel(
     }
 
     companion object {
+        private const val PREF = "playlists"
+
         fun visibilityMessage(p: Playlist): String =
             if (p.isPrivate) "${p.displayName} is now private" else "${p.displayName} is now public"
 

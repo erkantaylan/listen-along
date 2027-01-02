@@ -5,75 +5,82 @@ The listen-along music library on your phone: browse and search it, play it
 and keep songs as **plain, unencrypted, tagged audio files** that VLC or any
 other player can open too.
 
-Kotlin + Jetpack Compose + Media3, no cross-platform runtime. The look is the
-web app's phone layout (`DESIGN.md`, "Android" section): dark only, rounded
-panels on the page colour with a gap between them (the page, the player bar,
-the tabs), soft greys on a page < surface < raised < overlay scale, one
-cornflower-blue accent (filled, dark text) for the main action of each screen
-and the play button, segmented controls for exclusive views, playlists'
-coloured covers of initials (the same colour as on the web) and the songs'
-cover pictures.
+Kotlin + Jetpack Compose + Media3, no cross-platform runtime. The look is
+specified in `DESIGN.md` (sections 1-6 are shared with the web, 10 and 11 are
+the app's): dark only, warm ink surfaces on a page < surface < raised <
+overlay scale, one apricot accent for you and your playback, sky for notices,
+Figtree (`res/font/figtree.ttf`, licence in `assets/licenses/`), rows without
+outlines or dividers, playlists' covers of initials in the web's colours, and
+the songs' cover pictures (a music note on the artist's colour without one).
+Nothing is ever marked by an edge: selected, current and playing are a tint.
 
 ## Getting started
 
 The app talks to **https://music.etaylan.com** out of the box (change it in
 Settings). The library and playlists need you to **sign in**: on first launch
-the app opens Settings; tap **Sign in**. The central login's page
+Home asks for it; tap **Sign in**. The central login's page
 (id.etaylan.com) opens in a Custom Tab, the browser comes back to the app by
 itself, and you are in (one tap when that browser is already signed in
 there). The same account rules as the web apply (see [Signing in](#signing-in)).
 
 ## What it does
 
-- **Library**: every song on the server. Search, sort (recent, title,
-  artist), scroll to load more. Tap a song to play the list from there; **Play**
-  / **Shuffle** play the whole result. The download button saves a song (tap
-  the ring again to cancel; a small green circle with an arrow before the
-  muted line means it is on the phone). ⋮ → *Add
-  to playlist*, *Download*, *Open in another app*. The header's download
-  button fetches the whole current result after a confirm (count, rough size).
-  **All songs / Broken** switches to the songs someone marked as broken
-  (`?reported=1`), each with its reasons, who and when.
-- **Song menu**: ⋮ on a row opens it as a dropdown, a **long-press** on the
-  row (Library, a playlist, On device; the cover or title in the full player)
-  as a bottom sheet with the same items.
+- Three tabs, **Home**, **Search** and **Library**, each with its own back
+  stack; Back from a tab's root goes to Home, then out. Tapping the current tab
+  goes to its root, then to the top (on Search: into the field). **Settings**
+  is the gear on Home and Library.
+- **Home**: tiles (pinned playlists, then recently played, then your newest,
+  Radio last), *Jump back in*, *Recently added*, *Artists*, *Your playlists*,
+  *Public playlists*. Saved copies show at once; offline it keeps the
+  downloaded playlists. Signed out it is the sign-in page.
+- **Search**: songs (ranked by the server, Turkish letters folded), artists and
+  playlists, together or one kind at a time; offline it searches the phone.
+  Before typing: recent searches and places to browse.
+- **Library** has kind chips: **Playlists** (filters Mine / Public / Private /
+  Downloaded, pins first), **Songs** (every song on the server, loaded as you
+  scroll; filters Downloaded and Broken; *Download all* in its ⋮), **Artists**,
+  **Albums** (made from the songs that name one; hidden under three albums) and
+  **Downloads** (the running queue, downloaded playlists, songs on their own).
+- **Every list** has the same tools: search in the list (every word, Turkish
+  letters folded) and sort; each list's sort is remembered, a playlist's per
+  playlist. A row plays the whole list in the order shown, from that row; a
+  search does not shorten what plays. Play and Shuffle on Songs take the whole
+  result: playback starts from the rows loaded and the rest follows.
+- **Artist, album and Radio pages**: the playlist page's header, tools and rows,
+  read-only. **Radio** is every song in this phone's own shuffle; a new round
+  follows by itself, and while it plays its page shows that order.
+- **Queue** (from the full player): what plays now, *Next in queue* (songs added
+  with **Play next** / **Add to queue**: drag, remove, Clear with Undo), then the
+  rest of the list in the order it will really play, shuffle included. Starting
+  another list keeps the songs added by hand.
+- **Song menu**: ⋮ on a row and a long-press open the same bottom sheet
+  everywhere: *Play next*, *Add to queue*, *Add to playlist*, *Go to artist*, *Go
+  to album*, *Download* / *Remove download*, *Open in another app*, the broken-song
+  items, and what the list adds (*Remove from playlist*, *Remove from queue*).
 - **Mark as broken** (as on the web): from the song menu, with an optional
   reason (chips *Wrong song*, *Bad audio*, *Cut off*, *Too quiet / too loud*,
   or free text up to 200 characters). Your own report offers *Edit broken
-  report…* and *Unmark broken*. A reported song shows a small muted warning
-  icon after its title everywhere (TalkBack: "Needs replacement — marked as
-  broken by n people"); tapping it lists the reasons, reporters and times.
+  report…* and *Unmark broken*. A reported song shows a small warning icon after
+  its title everywhere; tapping it lists the reasons, reporters and times.
   Replacing the audio on the server clears the reports.
-- **Playlists**: every public playlist plus your private ones ("Private"
-  badge), yours first. Open one to see its songs; tap a song to play the
-  playlist from it at once, or Play / Shuffle; rows have no reorder or delete
-  controls. Its **Download** switch (and ⋮ → *Download*) makes it a
-  [downloaded playlist](#downloaded-playlists): every song is kept on the
-  phone and followed as the playlist changes. The list has the web sidebar's
-  filter (**All / Mine / Public / Private**) and a **Downloaded** chip.
-  **Edit** in the top bar (shown when you may change the list: the server's
-  `canEdit` — a public playlist is anyone's, a private one its owner's)
-  switches to edit mode: a drag handle per row (drag it, or long-press-drag
-  the row; the list scrolls at the edges), a remove button with an **Undo**
-  snackbar, and tapping does not play; **Done** or Back leaves. A finished
-  drag sends one move; a removal is sent when the snackbar times out (or on
-  Done / the next removal / leaving the playlist). TalkBack gets *Move up* /
-  *Move down* actions on each row. ⋮ on a playlist, for its owner:
-  *Rename*, *Make private/public* and *Delete* (who may do what comes from the
-  server's `canManage`; its error is shown if it refuses). ⋮ on a song:
-  *Add to another playlist*, *Remove from playlist* (with Undo), and the
-  report entries. **+** makes a new playlist
-  (name, Public/Private). Entries that are not in the library (old
-  YouTube-only queue entries) are listed but cannot be played.
-- **On device**: the download queue while it runs, the **downloaded
-  playlists** (each with its status), then the songs downloaded on their own
-  (play, shuffle — Play and Shuffle take everything on the phone —, add to
-  playlist, open in another app, delete).
-- **Settings**: **Account** (Sign in, or who is signed in, **Test
-  connection** (`/api/me` and `/api/library`) and **Sign out**), the server
-  address, **Downloaded playlists** (its two settings), storage stats, and
-  the app version (`versionName`, from the release tag) with **Check for
-  updates** and a link to the source on GitHub.
+- **Playlists**: every public playlist plus your private ones. A playlist's page
+  has Play, Shuffle, **Download** (makes it a
+  [downloaded playlist](#downloaded-playlists)) and **Add songs** (search the
+  library, a + per song, Undo). Its ⋮, the same as on a row, a card or a tile:
+  *Play*, *Play next*, *Add to queue*, *Download*, *Pin*, *Edit song order*, and for
+  its owner *Rename*, *Make private / public*, *Delete playlist* (the server's
+  `canEdit` and `canManage` decide). **Edit mode** shows the playlist's own order
+  with a drag handle and a remove button (**Undo**) per row; a finished drag sends
+  one move, a removal is sent when the message times out (or on Done / the next
+  removal / leaving). TalkBack gets *Move up* / *Move down*. *Add to playlist* is a
+  searchable sheet of the playlists you may change. Entries that are not in the
+  library are listed but cannot be played.
+- **Recents** (`core/data/RecentsStore`): a list counts after one of its songs
+  has played for ten seconds. Kept on this phone only, per server and account,
+  forgotten on sign-out.
+- **Settings**: **Account** (Sign in, or who is signed in, **Test connection**
+  and **Sign out**), **Downloaded playlists** (its two settings), storage, the
+  server address, and the version with **Check for updates** and the source.
 - **Covers**: every song row, the player, the notification, the lock screen
   and the car show the song's cover: the public YouTube thumbnail the web
   shows (`core/model/CoverArt`), loaded by Coil through an HTTP client of its
@@ -83,7 +90,7 @@ there). The same account rules as the web apply (see [Signing in](#signing-in)).
   embedded picture or the placeholder.
 - **Updates**: when the app opens (and at most every 12 hours while it stays
   open) it asks the server's `GET /api/app/latest` — the GitHub releases the
-  web's `/app` page offers. A newer release shows a banner above the page,
+  web's `/app` page offers. A newer release shows a card on Home,
   *Version X.Y.Z is available*, with **Download** (the APK in the browser) and
   **Later** (that version hidden for 3 days; a newer one shows at once).
   Never forced, nothing installed by the app; nothing shown when signed out,
@@ -184,15 +191,18 @@ through the same session (see [Android Auto](#android-auto)).
   session (Bearer), only for the configured server. Range requests make seeking
   in a stream cheap.
 - A song that fails (deleted file, 404, connection lost) is skipped and a
-  toast says why. A stream that fails because the server cannot be reached
+  message says why; after 20 failures in a row playback stops. A stream that fails because the server cannot be reached
   (no route, timeout, a dropped connection, a 5xx) also marks the server
   unreachable for a minute, and the player goes on with the next
   **downloaded** song (see Offline).
-- UI: a mini player above the tabs, a rounded raised panel like the web's
-  player bar (cover: the file's embedded art, else the saved or public
-  thumbnail; title, "artist · from", previous / play / next, a thin seek line)
-  and a full player (seek bar, shuffle, repeat off/all/one). The playing row in
-  every list has the accent tint, the equaliser and a semibold accent title.
+- The queue is the Media3 playlist itself. `core/player/QueueRules` (pure, tested)
+  says its order and `PlaybackService` applies it after every change, whoever
+  made it (app, notification, car): hand-added items (an extra on the
+  MediaItem) wait right after the current one and leave once played, and the
+  shuffled order is ours (`setShuffleOrder`), so the queue can show it. The
+  controller's timeline carries that order; `PlayerConnection.upNext` walks it.
+- UI: a mini player above the tabs (tap opens the full player, a swipe is next /
+  previous, a long-press the song menu) and a full player (swipe down closes it).
 
 ## Offline
 
@@ -210,7 +220,7 @@ through the same session (see [Android Auto](#android-auto)).
   "previous"), and pauses if there is none. Offline, failed loads are not
   retried, so this happens at once rather than after a minute of retries.
   Once back online the same queue streams again.
-- **Library** falls back to the downloaded songs (searched and sorted
+- **Songs** falls back to the downloaded songs (searched and sorted
   locally) with an "Offline" notice, and reloads when the connection returns.
 - **Playlists** keeps the last list and the last song list of every playlist
   you opened (`core/data/PlaylistCache`, JSON files under the app's files
@@ -253,7 +263,7 @@ seconds. Anything that fits more than one way stays unmatched.
 
 Seeing files from an earlier install takes **music access**
 (`READ_MEDIA_AUDIO`, `READ_EXTERNAL_STORAGE` before Android 13), which is
-optional. A notice in Library and On device offers it while nothing is
+optional. A notice in Songs and Downloads offers it while nothing is
 downloaded; Settings can ask later. Without it, such songs are kept in the list
 (an invisible file may still exist), stream when online and are left out
 offline. Deleting one needs the system's consent prompt; declining keeps it.
@@ -342,7 +352,7 @@ Spotify's model, run by `core/data/PlaylistDownloads` over a pure plan
 - **Turning Download off** asks: *Keep songs* (they become yours) or
   *Remove* (the files it downloaded that no other downloaded playlist holds).
 - **A playlist you can no longer see** (deleted, or made private: the server
-  answers 404) is not synced any more; its files stay, and On device shows it
+  answers 404) is not synced any more; its files stay, and Downloads shows it
   as *No longer available* until you remove it there.
 - **Network.** Settings → *Download over mobile data* (**on** by default).
   Off: playlist sync downloads on unmetered networks (Wi-Fi) only; on: also on
@@ -352,7 +362,7 @@ Spotify's model, run by `core/data/PlaylistDownloads` over a pure plan
 - **Missing files.** A song whose file the server lacks (404) is skipped for a
   day, then tried once more; never looped. The playlist says *n not on the
   server*.
-- **Status** (header, rows, On device): *Downloaded · n songs · size*,
+- **Status** (header, rows, Downloads): *Downloaded · n songs · size*,
   *Downloading n of m*, *Waiting for Wi-Fi*, *Paused while offline*,
   *Download stopped: … ·* **Retry**, *No longer available*; a small green
   circle with an arrow marks a downloaded playlist or song, a ring one that is
@@ -401,7 +411,7 @@ you allow them, once, on the phone:
 5. Disconnect and reconnect the phone (or restart Android Auto) so the car's
    launcher picks it up.
 
-Playlists appear once the app is signed in (Settings in the app);
+Playlists appear once the app is signed in (Home in the app);
 for offline playlists, turn their Download on (or open them once in the app while online). To test without
 a car, use the Desktop Head Unit (DHU) from the SDK's extras, with "Start head
 unit server" in the same developer settings.
@@ -489,8 +499,10 @@ owner rules (`canEdit` too) and error answers, and broken-song reports
 (`?reported=1`, `POST`/`DELETE /api/library/:id/report`, seeded with one
 report by someone else). `--samples` makes ten short test songs with
 ffmpeg (m4a, Ogg Opus, one mp3; four are in no playlist, for adding);
+`--many N` adds N more library entries over the same files (long and Turkish
+titles, albums), a playlist of 320 and ten small ones;
 `--throttle KBPS` slows transfers down. Every sample song but one has a
-made-up `youtube_id`, and `/stub/thumbs/<id>/hqdefault.jpg` serves a generated
+made-up `youtube_id`, and `/stub/thumbs/<id>/hqdefault.jpg` (and `mqdefault.jpg`) serves a generated
 cover, so covers work with no network. `/api/app/latest` offers
 `--app-version` (0.9.0). `--central-sessions` makes its sign-ins say `mode:
 central`, so a minified release build (which refuses dev sessions) can be
@@ -501,6 +513,7 @@ tried against it. To watch playlist sync, change a playlist
 curl -X POST 'localhost:8091/stub/change?playlist=Stub%20mix&add=2&remove=1'  # someone adds 2, removes 1
 curl -X POST 'localhost:8091/stub/missing?song=Cambodia'          # its file answers 404 FILE_MISSING
 curl -X POST 'localhost:8091/stub/hide?playlist=Stub%20mix'       # it goes private to someone else (404)
+curl -X POST 'localhost:8091/stub/gone?what=artists'              # an older server: no artists (or stations)
 curl -X POST 'localhost:8091/stub/degrade?playlist=Stub%20mix&mode=nulls'   # 200, every library_id null (mode=nosongs: no `songs`; mode=off)
 ```
 
@@ -531,13 +544,14 @@ Cleartext HTTP is allowed only for `localhost`, `127.0.0.1` and `10.0.2.2`
 (see `res/xml/network_security_config.xml`). A real server must use HTTPS,
 because the session token travels with every request.
 
-Compose test tags are exposed as resource ids (`tab:playlists`,
-`song:<id>`, `playlist:<id>`, `mini-player`, `player:toggle`, …), so
+Compose test tags are exposed as resource ids (`tab:library`, `kind:songs`,
+`filter:broken`, `song:<id>`, `playlist:<id>`, `mini-player`, `player:toggle`,
+`queue:<n>`, …), so
 `uiautomator dump` can find and tap them from scripts.
 
 ## Architecture
 
-One Gradle module (`:app`) on purpose: about 12k lines, one developer, and
+One Gradle module (`:app`) on purpose: about 14k lines, one developer, and
 the release workflow, R8 rules and signing in one place; separate Gradle
 modules would add build files and slower configuration for a boundary the
 package rules below already draw (they are the cut lines if it ever grows).
@@ -551,14 +565,17 @@ share.
 ```
 app/src/main/java/com/erkantaylan/listenalong/
 ├── MainActivity, ListenAlongApp   the activity (intents, system prompts) and the Application
-├── app/           AppContainer (manual DI), AppViewModels (the factories), AppUi (NavHost
-│                  + shell), Routes (type-safe), AppViewModel (shell state, report dialogs)
+├── app/           AppContainer (manual DI), AppViewModels (the factories), AppUi (a NavHost
+│                  per tab, the overlays, the shared menus), AppShell, LibraryTab, Routes
 ├── feature/
-│   ├── library/   LibraryScreen + LibraryViewModel
-│   ├── playlists/ PlaylistsScreen/ViewModel (list), PlaylistScreen/ViewModel (one
-│   │              playlist, edit mode: PlaylistEdits), AddToPlaylist, dialogs
-│   ├── downloads/ OnDeviceScreen + OnDeviceViewModel
-│   ├── player/    MiniPlayer, FullPlayer (read core/player's PlayerControls)
+│   ├── home/      HomeScreen + HomeViewModel
+│   ├── search/    SearchScreen + SearchViewModel
+│   ├── library/   LibrarySongs (Library ▸ Songs) + LibraryViewModel
+│   ├── playlists/ the list, one playlist (edit mode: PlaylistEdits), AddSongs,
+│   │              Add to playlist, the playlist menu (PlaylistMenu)
+│   ├── artists/, albums/, radio/  their lists and pages
+│   ├── downloads/ DownloadsList + OnDeviceViewModel
+│   ├── player/    MiniPlayer, FullPlayer, QueueSheet (read core/player's PlayerControls)
 │   ├── settings/  SettingsScreen + SettingsViewModel
 │   ├── reports/   the "Mark as broken" dialogs
 │   └── auth/      AuthRedirectActivity (the sign-in redirect)
@@ -567,15 +584,17 @@ app/src/main/java/com/erkantaylan/listenalong/
     ├── network/   ListenAlongApi + LibraryClient (every path and field name on the wire),
     │              SignInClient, SessionEndedInterceptor, Connectivity (NetworkMonitor)
     ├── auth/      AuthController (the sign-in state machine), AuthFlow (PKCE, redirect)
-    ├── data/      repositories: Library, Playlist (+ PlaylistCache), Report, Account,
+    ├── data/      repositories: Library, Playlist (+ PlaylistCache), Artist, Station
+    │              (Radio, albums), Report, Account, RecentsStore, ListPrefs,
     │              PlaylistDownloads (playlist sync), AppUpdates;
     │              SettingsStore (server + encrypted session)
     ├── download/  Downloads (queue, drain, delete, reclaim), DownloadWorker, BulkPlan
     ├── storage/   MediaStore sink, FileNames, FileMatcher, DownloadIndex, TextStore
-    ├── domain/    shared rules: the offline library, PlaylistSyncPlanner (pure), UpdateRules
-    ├── player/    PlaybackService, PlayerConnection, PlayQueue, PlayLauncher, Android Auto
+    ├── domain/    pure rules: ListRules (search, sort), SearchRules, ArtistRules, AlbumRules,
+    │              RadioOrder, HomeRules, PlaylistSyncPlanner, UpdateRules
+    ├── player/    PlaybackService, PlayerConnection, PlayQueue, QueueRules, RadioPlayer, Android Auto
     ├── designsystem/ tokens (Palette, Dimens, TextSizes), components, icons, PlaylistCover
-    └── ui/        composables that know the models (SongRow, song menu), AppActions
+    └── ui/        composables that know the models (SongRow, SongMenu, SongListPage), AppActions
 ```
 
 Rules:
@@ -603,10 +622,10 @@ Rules:
   gets; a ViewModel never sees the container, so its tests pass fakes.
 - **Navigation** is Navigation Compose with type-safe `@Serializable`
   routes (`app/Routes.kt`). Each destination gets its own ViewModel scoped to
-  its back stack entry; a playlist's id travels in its route. The bottom tabs
-  keep their own back stacks (a playlist stays open when you come back to
-  Playlists); Back from any tab returns to the Library. The full player is an
-  overlay, not a destination.
+  its back stack entry; a playlist's id travels in its route. Each tab has a
+  NavHost and back stack of its own, and any tab can open any page over its
+  root; Back from a root returns to Home. The full player and the queue are
+  overlays, not destinations.
 - **The network is one interface**: everything the app asks the server is a
   method of `core/network/ListenAlongApi`, and every path, query parameter and
   JSON field name is in `LibraryClient` and `core/model`, so renaming one on

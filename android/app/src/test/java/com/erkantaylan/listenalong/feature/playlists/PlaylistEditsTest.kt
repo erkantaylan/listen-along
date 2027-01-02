@@ -10,6 +10,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaylistEditsTest {
+    @Test
+    fun `Undo of an entry that is back already adds no second one`() {
+        val list = listOf(com.erkantaylan.listenalong.testing.entry("a", "1"), com.erkantaylan.listenalong.testing.entry("b", "2"))
+        val (removed, _) = PlaylistEdits(list).remove("a")
+        assertEquals(list, removed.copy(entries = list).undo().entries)
+    }
+
 
     private fun entries(vararg ids: String) = ids.map { PlaylistEntry(entryId = it, libraryId = "lib-$it", title = it.uppercase()) }
     private fun PlaylistEdits.ids() = entries.map { it.entryId }

@@ -12,8 +12,14 @@ Serves every .m4a / .opus / .ogg / .mp3 under --music as a library song
   POST/DELETE /api/library/<id>/report       mark as broken (reason <= 200) /
                                              withdraw your own report (seeded
                                              with one report by "Ayşe")
+                                             sort=relevance folds Turkish
+                                             letters and ranks (the Search tab)
   GET /api/library/<id>/file                 the bytes, with Range support
-  GET /stub/thumbs/<video>/hqdefault.jpg     a song's cover, as YouTube's
+  GET /api/artists, /api/artists/<key>/songs every artist a credit names
+                                             (split on , ; / & feat.), lean rows
+  GET /api/stations/all, .../all/songs       Radio's songs, each with its album
+                                             (no broken songs, as the server)
+  GET /stub/thumbs/<video>/hqdefault.jpg     (and mqdefault.jpg) a song's cover, as YouTube's
                                              thumbnail host would (no
                                              session; PNG bytes). Every
                                              sample song but "No Artist Here"
@@ -64,7 +70,10 @@ Serves every .m4a / .opus / .ogg / .mp3 under --music as a library song
                                              visibility, delete, add, remove,
                                              move (in memory, seeded with two
                                              playlists; owner rules like the
-                                             real server)
+                                             real server); PUT/DELETE
+                                             /api/playlists/<id>/pin
+  POST /stub/gone?what=artists|stations      those routes answer 404, as an older
+                                             server's (&restore=1 brings them back)
 
 Metadata comes from the file name, "Artist - Title.ext". Ids are stable
 UUIDs derived from the file path. Standard library only.
@@ -72,6 +81,10 @@ UUIDs derived from the file path. Standard library only.
   python3 tools/stub_server.py --music ~/Music --port 8091 --token devtoken
                                     # devtoken: a session valid from the start
   python3 tools/stub_server.py --samples      # make a few test songs with ffmpeg
+  python3 tools/stub_server.py --samples --many 420
+                                    # ...and 420 more library entries over the same
+                                    # files (long and Turkish titles, albums), a
+                                    # playlist of 320 and ten small ones
 """
 
 import argparse
@@ -87,10 +100,11 @@ import subprocess
 import sys
 import struct
 import time
+import unicodedata
 import uuid
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlencode, urlparse
+from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
 # As the server serves them (MIME_BY_EXT in backend/src/library.js).
 MIME = {".m4a": "audio/mp4", ".opus": "audio/ogg", ".ogg": "audio/ogg", ".mp3": "audio/mpeg"}
@@ -107,6 +121,56 @@ def probe_duration(path):
         return round(float(out), 1)
     except Exception:
         return None
+
+
+def fold(text):
+    """The web's foldText: one i, no accents, lower case, single spaces."""
+    text = re.sub("[İIı]", "i", text or "")
+    text = "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c))
+    return " ".join(text.lower().split())
+
+
+def artist_key(name):
+    return "".join(c for c in fold(name) if c.isalnum())
+
+
+def credit_names(credit):
+    """Roughly artistCredits.ts: who a credit names ("Unknown" is nobody)."""
+    if not credit or credit == "Unknown":
+        return []
+    if credit in ("AC/DC", "Earth, Wind & Fire"):
+        return [credit]
+    return [n.strip() for n in re.split(r",|;| / | & | feat\.? | ft\.? | x ", credit) if n.strip()]
+
+
+# Albums of the ten sample songs, so Go to album and the Albums chip have something.
+SAMPLE_ALBUMS = {"One More Time": "Discovery", "Dağlar Dağlar": "Dünden Bugüne", "Firuze": "Firuze",
+                 "Bicycle Race": "Jazz", "Şımarık": "Ölürüm Sana"}
+
+
+def many_songs(songs, n):
+    """n more library entries over the same files: artists with several songs, albums,
+    long and Turkish titles, a few with no video, no artist or no duration."""
+    artists = ["Sezen Aksu", "Barış Manço", "Queen", "Kim Wilde", "Daft Punk", "MFÖ", "Şebnem Ferah", "Duman",
+               "Earth, Wind & Fire", "RAYE, 070 Shake", "Müslüm Gürses", "İlhan İrem", "Pentagram", "The Cure",
+               "Athena & Duman", "Çağan Şengül", "Nina Simone", "Unknown",
+               "Orchestral Manoeuvres in the Dark feat. The Royal Liverpool Philharmonic Orchestra"]
+    words = ["Gece", "Işık", "Yağmur", "Deniz", "Midnight", "Rüzgâr", "Summer", "Gülümse", "Istanbul", "Şehir",
+             "Electric", "Ölüm", "Blue", "Çiçek", "River", "Öpücük", "Golden", "Uzak", "Stars", "Kırık"]
+    tails = ["", " Gecesi", " Song", " (Live at Harbiye Açıkhava)", " Blues", "", " Bir Daha Gel", " Again",
+             " (Remastered 2011) [Official Audio] - Uzun Bir Başlık Nasıl Görünür Diye", ""]
+    out = []
+    for i in range(n):
+        base = songs[i % len(songs)]
+        artist = artists[(i * 7) % len(artists)]
+        song_id = str(uuid.UUID(hashlib.md5(f"many-{i}".encode()).hexdigest()))
+        video = None if i % 6 == 5 else "mn" + hashlib.md5(song_id.encode()).hexdigest()[:9]
+        album = None if artist == "Unknown" or i % 4 == 3 else f"{words[(i * 7) % len(artists)]} {1 + i % 2}"
+        out.append(dict(base, id=song_id, youtube_id=video, thumbnail=thumb_path(video), artist=artist, album=album,
+                        title=f"{words[(i * 3) % len(words)]}{tails[(i // 3) % len(tails)]} {i + 1}".strip(),
+                        duration_sec=None if i % 50 == 49 else base["duration_sec"],
+                        _mtime=base["_mtime"] - 1000 - i))
+    return out
 
 
 def scan(music_dir):
@@ -131,7 +195,7 @@ def scan(music_dir):
                 "thumbnail": thumb_path(video),
                 "title": title,
                 "artist": artist,
-                "album": None,
+                "album": SAMPLE_ALBUMS.get(title),
                 "duration_sec": probe_duration(path),
                 "uploaded_by": "stub",
                 "created_at": "2026-10-30T00:00:00.000Z",
@@ -147,19 +211,23 @@ def thumb_path(video):
     return f"/stub/thumbs/{video}/hqdefault.jpg" if video else None
 
 
-def make_thumb(video):
-    """A 480x360 PNG (any decoder sniffs it; the name says .jpg as YouTube's does):
+def make_thumb(video, wide=False):
+    """A 480x360 PNG (or 320x180, mqdefault) (any decoder sniffs it; the name says .jpg as YouTube's does):
     two colours from the video id in a diagonal split and a light disc."""
     h = hashlib.md5(video.encode()).digest()
     a, b = (h[0] % 160 + 40, h[1] % 160 + 40, h[2] % 160 + 40), (h[3] % 120 + 20, h[4] % 120 + 20, h[5] % 120 + 20)
-    w, ht = 480, 360
+    w, ht = (320, 180) if wide else (480, 360)
+    r = ht * 7 // 36
+    bar = 0 if wide else ht // 8  # hqdefault.jpg has black bars burnt in around a 16:9 picture
     rows = []
     for y in range(ht):
         row = bytearray([0])
         for x in range(w):
             c = a if x + y < (w + ht) // 2 else b
-            if (x - w / 2) ** 2 + (y - ht / 2) ** 2 < 70 ** 2:
+            if (x - w / 2) ** 2 + (y - ht / 2) ** 2 < r ** 2:
                 c = (235, 235, 235)
+            if y < bar or y >= ht - bar:
+                c = (0, 0, 0)
             row += bytes(c)
         rows.append(bytes(row))
     def chunk(kind, data):
@@ -228,8 +296,8 @@ def s256(verifier):
     return b64url(hashlib.sha256(verifier.encode()).digest())
 
 
-def seed_playlists(songs):
-    """Two playlists: one of ours (private), one of someone else's (public)."""
+def seed_playlists(songs, many=()):
+    """Two playlists: one of ours (private), one of someone else's (public); with --many, eleven more."""
     def entry(song):
         return {"entry_id": str(uuid.uuid4()), "library_id": song["id"], "youtube_id": song.get("youtube_id"),
                 "title": f"{song['title']} - {song['artist']}" if song["artist"] != "Unknown" else song["title"],
@@ -242,7 +310,23 @@ def seed_playlists(songs):
     theirs["entries"].append({"entry_id": str(uuid.uuid4()), "library_id": None, "youtube_id": "dQw4w9WgXcQ",
                               "title": "An old YouTube-only entry", "artist": None, "duration_sec": 212,
                               "url": "https://youtu.be/dQw4w9WgXcQ", "thumbnail": None, "added_by": "Ayşe"})
-    return {p["id"]: p for p in (mine, theirs)}
+    lists = [mine, theirs]
+    if many:
+        people = [("u-me", ME), ("u-ayse", "Ayşe"), ("u-me", ME), ("u-okan", "Okan Özgür Kılıçdaroğlu")]
+        names = ["Uzun Yol Şarkıları ve Gece Yarısı Sürüşleri", "Workout", "Kahve ve Yağmur", "Doksanlar Türkçe Pop",
+                 "Focus", "Düğün", "Işıklar Sönünce", "Sunday morning", "Rock", "Çocuklar için"]
+        big = {"id": str(uuid.uuid4()), "name": "Büyük liste", "visibility": "public", "ownerId": "u-me", "ownerName": ME,
+               "entries": [dict(entry(s), added_by=("Ayşe" if i % 3 == 0 else ME), added_at=1761800000000 - i * 3_600_000)
+                           for i, s in enumerate(many[:320])]}
+        lists.append(big)
+        for i, name in enumerate(names):
+            owner = people[i % len(people)]
+            lists.append({"id": str(uuid.uuid4()), "name": name, "visibility": "private" if i % 4 == 2 else "public",
+                          "ownerId": owner[0], "ownerName": owner[1],
+                          "entries": [entry(s) for s in many[i * 13:i * 13 + 5 + i * 3]]})
+    for i, p in enumerate(lists):
+        p["createdAt"] = 1761800000000 + i * 86_400_000
+    return {p["id"]: p for p in lists}
 
 
 def now_iso():
@@ -278,6 +362,8 @@ class Handler(BaseHTTPRequestHandler):
     degraded = {}  # playlist id -> "nulls" | "nosongs" (/stub/degrade)
     reports = {}  # song id -> [report]
     next_report = 100
+    pins = {}      # playlist id -> when we pinned it
+    gone = set()   # "artists" | "stations": 404, as on an older server (/stub/gone)
 
     def log_message(self, fmt, *args):
         sys.stderr.write("stub: " + fmt % args + "\n")
@@ -356,7 +442,7 @@ class Handler(BaseHTTPRequestHandler):
         parts = [p for p in url.path.split("/") if p]
         if parts == ["auth", "mobile", "start"]:
             return self.mobile_start(parse_qs(url.query))
-        if len(parts) == 4 and parts[:2] == ["stub", "thumbs"] and parts[3] == "hqdefault.jpg":
+        if len(parts) == 4 and parts[:2] == ["stub", "thumbs"] and parts[3] in ("hqdefault.jpg", "mqdefault.jpg"):
             # Like i.ytimg.com: public, no session. Never sees the app's Bearer (the app's
             # image client has none); log it if one ever arrives.
             if self.headers.get("Authorization"):
@@ -364,7 +450,8 @@ class Handler(BaseHTTPRequestHandler):
             video = parts[2]
             if not any(s.get("youtube_id") == video for s in self.songs):
                 return self.send_json(404, {"error": "No such thumbnail"})
-            data = THUMBS.get(video) or THUMBS.setdefault(video, make_thumb(video))
+            key = (video, parts[3][:2] == "mq")
+            data = THUMBS.get(key) or THUMBS.setdefault(key, make_thumb(*key))
             self.send_response(200)
             self.send_header("Content-Type", "image/png")
             self.send_header("Content-Length", str(len(data)))
@@ -417,6 +504,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"playlist": self.playlist_info(p), "songs": songs})
             return self.send_json(200, self.playlist_info(p))
 
+        if parts[:2] in (["api", "artists"], ["api", "stations"]) and parts[1] not in self.gone:
+            if not authed:
+                return self.send_json(401, SESSION_ENDED)
+            return self.artists(parts[2:]) if parts[1] == "artists" else self.stations(parts[2:])
+
         if parts == ["api", "library"]:
             qs = parse_qs(url.query)
             q = qs.get("q", [""])[0].lower().split()
@@ -424,8 +516,11 @@ class Handler(BaseHTTPRequestHandler):
             offset = max(0, int(qs.get("offset", ["0"])[0]))
             sort = qs.get("sort", ["recent"])[0]
             reported = qs.get("reported", [""])[0] in ("1", "true")
+            if sort == "relevance" and q:
+                hits = self.relevant(" ".join(q))
+                return self.send_json(200, {"songs": [self.song_view(s) for s in hits[offset:offset + limit]], "total": len(hits)})
             hits = [s for s in self.songs
-                    if all(w in f"{s['title']} {s['artist']}".lower() for w in q)
+                    if all(w in f"{s['title']} {s['artist']} {s['album'] or ''}".lower() for w in q)
                     and (not reported or self.reports.get(s["id"]))]
             key = {
                 "title": lambda s: (s["title"].lower(), s["artist"].lower()),
@@ -444,6 +539,56 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_file(song)
 
         self.send_json(404, {"error": "Not found"})
+
+    # --- search, artists, stations -------------------------------------------
+
+    def relevant(self, query):
+        """sort=relevance, roughly songSearch.ts: exact and prefix title / artist first, then every word anywhere."""
+        q = fold(query)
+        def tier(s):
+            title, artist = fold(s["title"]), fold(s["artist"])
+            if q in (title, artist):
+                return 0
+            if title.startswith(q) or artist.startswith(q):
+                return 1
+            return 2 if all(w in f"{title} {artist} {fold(s['album'])}" for w in q.split()) else None
+        ranked = [(tier(s), fold(s["title"]), s) for s in self.songs]
+        return [s for t, _, s in sorted((r for r in ranked if r[0] is not None), key=lambda r: r[:2])]
+
+    def lean(self, s, album=False):
+        row = {"id": s["id"], "youtube_id": s["youtube_id"], "title": s["title"], "artist": s["artist"],
+               "duration_sec": s["duration_sec"], "file_version": None}
+        return dict(row, album=s["album"]) if album else row
+
+    def listenable(self):
+        return [s for s in self.songs if not self.reports.get(s["id"])]
+
+    def artists(self, rest):
+        groups = {}
+        for s in self.listenable():
+            for name in credit_names(s["artist"]):
+                groups.setdefault(artist_key(name), {"name": name, "songs": []})["songs"].append(s)
+        def summary(key, g):
+            return {"key": key, "name": g["name"], "count": len(g["songs"]),
+                    "duration_sec": round(sum(s["duration_sec"] or 0 for s in g["songs"])),
+                    "cover_youtube_id": next((s["youtube_id"] for s in g["songs"] if s["youtube_id"]), None)}
+        if not rest:
+            rows = sorted((summary(k, g) for k, g in groups.items()), key=lambda a: (-a["count"], fold(a["name"])))
+            return self.send_json(200, {"count": len(rows), "artists": rows})
+        g = groups.get(unquote(rest[0]))
+        if g is None or rest[1:] != ["songs"]:
+            return self.send_json(404, {"error": "Unknown artist"})
+        songs = sorted(g["songs"], key=lambda s: fold(s["title"]))
+        return self.send_json(200, dict(summary(rest[0], g), songs=[self.lean(s) for s in songs]))
+
+    def stations(self, rest):
+        if not rest or rest[0] != "all" or rest[1:] not in ([], ["songs"]):
+            return self.send_json(404, {"error": "Unknown station"})
+        songs = self.listenable()
+        body = {"id": "all", "count": len(songs), "duration_sec": round(sum(s["duration_sec"] or 0 for s in songs))}
+        if rest[1:]:
+            body["songs"] = [self.lean(s, album=True) for s in songs]
+        return self.send_json(200, body)
 
     # --- reports ("mark as broken") -----------------------------------------
 
@@ -499,7 +644,8 @@ class Handler(BaseHTTPRequestHandler):
         return {"id": p["id"], "name": p["name"], "visibility": p["visibility"], "ownerId": p["ownerId"],
                 "ownerName": p["ownerName"], "isOwner": mine, "canManage": mine,
                 "canEdit": mine or p["visibility"] == "public", "pinned": False,
-                "userCount": 0, "songCount": len(p["entries"]), "createdAt": 1761800000000}
+                "pinnedByMe": p["id"] in self.pins, "pinnedAt": self.pins.get(p["id"]),
+                "userCount": 0, "songCount": len(p["entries"]), "createdAt": p.get("createdAt", 1761800000000)}
 
     def entry_views(self, p):
         return [dict(e, position=i + 1, available=e["library_id"] is not None) for i, e in enumerate(p["entries"])]
@@ -555,7 +701,7 @@ class Handler(BaseHTTPRequestHandler):
             if name and any((q["name"] or "").lower() == name.lower() for q in self.playlists.values()):
                 return self.send_json(409, {"error": "A playlist with that name already exists", "code": "CONFLICT"})
             p = {"id": str(uuid.uuid4()), "name": name or None, "visibility": visibility, "ownerId": "u-me",
-                 "ownerName": ME, "entries": []}
+                 "ownerName": ME, "entries": [], "createdAt": int(time.time() * 1000)}
             self.playlists[p["id"]] = p
             return self.send_json(201, dict(self.playlist_info(p), link=f"/playlist/{p['id']}"))
 
@@ -563,6 +709,13 @@ class Handler(BaseHTTPRequestHandler):
         if p is None:
             return self.send_json(404, {"error": "Playlist not found", "code": "NOT_FOUND"})
         mine = p["ownerId"] == "u-me"
+
+        if method in ("PUT", "DELETE") and len(parts) == 4 and parts[3] == "pin":
+            if method == "PUT":
+                self.pins[p["id"]] = int(time.time() * 1000)
+            else:
+                self.pins.pop(p["id"], None)
+            return self.send_json(200, self.playlist_info(p))
 
         if method == "PATCH" and len(parts) == 3:
             if "visibility" in body:
@@ -602,7 +755,7 @@ class Handler(BaseHTTPRequestHandler):
                     results.append({"input": ref, "status": "already_in_playlist"})
                 else:
                     e = seed_playlists([song])  # reuse the entry builder
-                    entry = next(iter(e.values()))["entries"][0]
+                    entry = dict(next(iter(e.values()))["entries"][0], added_at=int(time.time() * 1000))
                     p["entries"].append(entry)
                     added += 1
                     results.append({"input": ref, "status": "added", "entry_id": entry["entry_id"]})
@@ -634,6 +787,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.playlist_write("POST")
 
+    def do_PUT(self):
+        self.playlist_write("PUT")
+
     def do_PATCH(self):
         self.playlist_write("PATCH")
 
@@ -661,6 +817,10 @@ class Handler(BaseHTTPRequestHandler):
                                      "added_at": int(time.time() * 1000)})
             print(f"stub: {p['name']} now has {len(p['entries'])} entries", flush=True)
             return self.send_json(200, {"playlist": self.playlist_info(p), "songs": self.entry_views(p)})
+        if what == "gone":
+            name = qs.get("what", [""])[0]
+            (self.gone.discard if restore else self.gone.add)(name)
+            return self.send_json(200, {"gone": sorted(self.gone)})
         if what == "missing":
             key = qs.get("song", [""])[0]
             song = next((x for x in self.songs if key in (x["id"], x["title"])), None)
@@ -734,6 +894,8 @@ def main():
                         help="sign-ins say mode central (not dev), so a minified release build can sign in to the stub")
     parser.add_argument("--app-version", default="0.9.0",
                         help="the Android release /api/app/latest offers (empty: none), for the update notice")
+    parser.add_argument("--many", type=int, default=0, metavar="N",
+                        help="N more library entries over the same files, a playlist of 320 and ten small ones")
     parser.add_argument("--no-custom-scheme", action="store_true",
                         help="refuse the custom-scheme redirect (as the server's MOBILE_CUSTOM_SCHEME=off)")
     args = parser.parse_args()
@@ -745,8 +907,10 @@ def main():
         sys.exit(f"{music} does not exist (use --samples to create test songs)")
 
     Handler.songs = scan(music)
-    Handler.playlists = seed_playlists(Handler.songs)
+    many = many_songs(Handler.songs, args.many) if args.many else []
+    Handler.playlists = seed_playlists(Handler.songs, many)
     Handler.reports = seed_reports(Handler.songs)
+    Handler.songs += many
     Handler.sessions = {args.token} if args.token else set()
     Handler.throttle_kbps = args.throttle
     Handler.redirects = [f"http://localhost:{args.port}/auth/mobile/callback", REDIRECT_URI]

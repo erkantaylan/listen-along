@@ -1,6 +1,8 @@
 package com.erkantaylan.listenalong.core.data
 
+import com.erkantaylan.listenalong.core.domain.SearchRules
 import com.erkantaylan.listenalong.core.domain.offlineLibrary
+import com.erkantaylan.listenalong.core.domain.toSong
 import com.erkantaylan.listenalong.core.model.LibraryPage
 import com.erkantaylan.listenalong.core.model.Song
 import com.erkantaylan.listenalong.core.model.SortOrder
@@ -41,6 +43,23 @@ class LibraryRepository(
             LibraryLoad.Offline(offline(query, sort, brokenOnly))
         }
     }
+
+    /** The best [limit] matches of [query], ranked by the server; on the phone's own songs when it cannot be reached. */
+    suspend fun search(query: String, limit: Int): LibraryLoad {
+        val offline = { LibraryLoad.Offline(SearchRules.rankSongs(local.value.values.map { it.toSong() }, query)) }
+        val client = api() ?: return offline()
+        return try {
+            val page = client.list(query, limit, 0, SortOrder.RELEVANCE)
+            reports.absorb(page.songs)
+            LibraryLoad.Online(page)
+        } catch (e: IOException) {
+            if (!PlaylistRepository.canFallBack(e)) throw e
+            offline()
+        }
+    }
+
+    /** A downloaded song, by library id. */
+    fun localSong(songId: String): Song? = local.value[songId]?.toSong()
 
     /** The page after the first [offset] songs. Throws on any failure. */
     suspend fun nextPage(query: String, offset: Int, sort: SortOrder, brokenOnly: Boolean): LibraryPage {

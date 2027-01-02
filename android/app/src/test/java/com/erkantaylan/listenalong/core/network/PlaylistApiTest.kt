@@ -214,4 +214,39 @@ class PlaylistApiTest {
         val c = LibraryClient(ServerUrl.normalize("https://example.com/music")!!, null)
         assertEquals("https://example.com/music/api/library/abc/file", c.fileUrl("abc").toString())
     }
+
+    @Test
+    fun `adding says what became of each song, with its new entry`() = runTest {
+        server.enqueue(json("""
+            {"playlist_id":"p1","summary":{"total":2,"added":1,"already_in_playlist":1,"not_in_library":0,"invalid":0},
+             "results":[{"input":"a","status":"added","entry_id":"e9","song":{"id":"a"}},{"input":"b","status":"already_in_playlist"}],"song_count":3}
+        """))
+        val result = client().addToPlaylist("p1", listOf("a", "b"))
+        assertEquals(listOf("added", "already_in_playlist"), result.results.map { it.status })
+        assertEquals("e9", result.results[0].entryId)
+        assertNull(result.results[1].entryId)
+    }
+
+    @Test
+    fun `pinning is a PUT, unpinning a DELETE`() = runTest {
+        repeat(2) { server.enqueue(json("""{"id":"p1","pinnedByMe":true}""")) }
+        client().setPinned("p1", true)
+        client().setPinned("p1", false)
+        val (put, delete) = server.takeRequest() to server.takeRequest()
+        assertEquals("PUT /api/playlists/p1/pin", "${put.method} ${put.url.encodedPath}")
+        assertEquals("DELETE /api/playlists/p1/pin", "${delete.method} ${delete.url.encodedPath}")
+    }
+
+    @Test
+    fun `artists, their songs and the station parse the server's lean rows`() = runTest {
+        server.enqueue(json("""{"count":1,"artists":[{"key":"mfo","name":"MFÖ","count":2,"duration_sec":400,"cover_youtube_id":"abcdefghijk"}]}"""))
+        val row = """{"id":"s1","youtube_id":null,"title":"Ele Güne Karşı","artist":"MFÖ","duration_sec":200.4,"file_version":"ab"}"""
+        server.enqueue(json("""{"key":"mfo","name":"MFÖ","count":1,"duration_sec":200,"cover_youtube_id":null,"songs":[$row]}"""))
+        server.enqueue(json("""{"id":"all","count":1,"duration_sec":200,"songs":[{"id":"s1","title":"T","artist":"A","duration_sec":1,"album":"Vurdu"}]}"""))
+        val artist = client().artists().single()
+        assertEquals("abcdefghijk", artist.coverYoutubeId)
+        assertEquals(200, client().artistSongs("mfo").songs.single().durationSec)
+        assertEquals("Vurdu", client().stationSongs().single().album)
+        assertEquals(listOf("/api/artists", "/api/artists/mfo/songs", "/api/stations/all/songs"), List(3) { server.takeRequest().url.encodedPath })
+    }
 }

@@ -7,6 +7,7 @@ import com.erkantaylan.listenalong.core.data.AppUpdates
 import com.erkantaylan.listenalong.core.data.UpdateNotice
 import com.erkantaylan.listenalong.core.data.ReportRepository
 import com.erkantaylan.listenalong.core.data.ServerConfig
+import com.erkantaylan.listenalong.core.download.DownloadSnapshot
 import com.erkantaylan.listenalong.core.download.Downloads
 import com.erkantaylan.listenalong.core.model.Song
 import com.erkantaylan.listenalong.core.model.SongReport
@@ -66,7 +67,21 @@ class AppViewModel(
     val online: StateFlow<Boolean> = network.online
     val reportMap: StateFlow<Map<String, List<SongReport>>> = reports.reports
 
-    /** How many songs are waiting to download (the On device tab's badge). */
+    /** Every song's download state, for the song menu, the player and the pages that do not keep their own. */
+    val downloadState: StateFlow<DownloadSnapshot> = downloads.snapshots.stateIn(viewModelScope, SharingStarted.Eagerly, downloads.snapshot())
+
+    /** Queues songs the listener asked for; says how many when it is more than one. */
+    fun download(songs: List<Song>) {
+        val n = downloads.enqueue(songs)
+        when {
+            n > 1 -> messages.say("$n songs queued for download")
+            n == 0 -> messages.say(if (songs.size == 1) "Already on this phone" else "All of them are on this phone or queued")
+        }
+    }
+
+    fun cancelDownload(songId: String) = downloads.cancel(songId)
+
+    /** How many songs are waiting to download (the Library tab's and the Downloads chip's count). */
     val pendingDownloads: StateFlow<Int> = downloads.snapshots.map { it.pending.size }.distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, downloads.snapshot().pending.size)
 

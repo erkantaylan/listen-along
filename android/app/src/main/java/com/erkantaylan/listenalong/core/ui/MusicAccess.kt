@@ -33,10 +33,8 @@ fun MusicAccessPrompt(modifier: Modifier = Modifier) {
         AlertKind.INFO, modifier = modifier,
         icon = AppIcons.Download,
         action = {
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                QuietButton("Allow", access.request, tag = "music-access-allow")
-                QuietButton("Not now", access.dismiss, accent = false, tag = "music-access-dismiss")
-            }
+            QuietButton("Not now", access.dismiss, accent = false, tag = "music-access-dismiss")
+            QuietButton("Allow", access.request, tag = "music-access-allow")
         },
     )
 }

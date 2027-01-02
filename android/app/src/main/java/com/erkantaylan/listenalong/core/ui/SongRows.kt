@@ -1,234 +1,197 @@
 package com.erkantaylan.listenalong.core.ui
 
-import com.erkantaylan.listenalong.core.designsystem.AppDropdownMenu
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.erkantaylan.listenalong.core.designsystem.AppIcons
-import com.erkantaylan.listenalong.core.designsystem.IconAction
-import com.erkantaylan.listenalong.core.designsystem.ListGroupItem
-import com.erkantaylan.listenalong.core.designsystem.PrimaryButton
-import com.erkantaylan.listenalong.core.designsystem.SecondaryButton
-import com.erkantaylan.listenalong.core.designsystem.Thumb
+import com.erkantaylan.listenalong.core.designsystem.ControlShape
+import com.erkantaylan.listenalong.core.designsystem.Dimens
 import com.erkantaylan.listenalong.core.designsystem.DownloadMark
 import com.erkantaylan.listenalong.core.designsystem.DownloadMarkIcon
 import com.erkantaylan.listenalong.core.designsystem.EqualizerIcon
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.text.font.FontWeight
-import com.erkantaylan.listenalong.core.designsystem.TitleAndMeta
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.erkantaylan.listenalong.core.designsystem.IconAction
+import com.erkantaylan.listenalong.core.designsystem.Palette
+import com.erkantaylan.listenalong.core.designsystem.ProgressRing
+import com.erkantaylan.listenalong.core.designsystem.Type
+import com.erkantaylan.listenalong.core.designsystem.clickableNoRipple
+import com.erkantaylan.listenalong.core.designsystem.pressable
+import com.erkantaylan.listenalong.core.download.DownloadState
 import com.erkantaylan.listenalong.core.model.Song
 import com.erkantaylan.listenalong.core.model.formatDuration
-import com.erkantaylan.listenalong.core.download.DownloadState
-import com.erkantaylan.listenalong.core.designsystem.Palette
+
+/** What is playing, as the rows need it: the song and whether it sounds. */
+@Immutable
+data class PlayingNow(val songId: String? = null, val playing: Boolean = false, val contextKey: String? = null, val shuffle: Boolean = false)
+
+val LocalPlaying = compositionLocalOf { PlayingNow() }
 
 /**
- * A song in any list: cover placeholder, title (plus the broken-song icon),
- * a muted line (artist · duration · download status), then the download
- * button and a ⋮ menu. Tapping the row plays; the current song gets the
- * `.is-playing` treatment. A long-press opens the same menu as a bottom
- * sheet. [reportSong] is the library song behind the row, for the report
- * icon and the menu's report entries (null: an entry not in the library).
+ * Any row of a list: a 60dp surface that reaches 8dp beyond the page's inset
+ * on both sides (so a tint has air and the cover lines up with the headings),
+ * no dividers, no outline. [current]: the accent tint.
  */
 @Composable
-fun SongRow(
-    index: Int,
-    count: Int,
+fun ListRow(
     tag: String,
-    title: String,
-    artist: String,
-    durationSec: Int?,
-    download: DownloadState?,
-    current: Boolean,
-    enabled: Boolean = true,
-    extraMeta: String? = null,
+    modifier: Modifier = Modifier,
+    current: Boolean = false,
+    lifted: Boolean = false,
     onClick: (() -> Unit)?,
-    onDownload: (() -> Unit)? = null,
-    onCancelDownload: (() -> Unit)? = null,
-    reportSong: Song? = null,
-    /** Offer the report entries even with no [reportSong] (a playlist entry not in the library). */
-    reportable: Boolean = reportSong != null,
-    /** Extra muted lines under the row (the Broken list's reasons). */
-    detail: String? = null,
-    /** The current row's song is sounding (its equaliser moves); paused, it stands still. */
-    currentPlaying: Boolean = true,
-    /** The row's cover (default: the library song's, see [SongArt]). */
-    art: @Composable (Modifier) -> Unit = { SongArt(reportSong?.id, reportSong?.youtubeId, it) },
-    menu: (@Composable ColumnScope.(dismiss: () -> Unit) -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = "More actions",
+    content: @Composable RowScope.() -> Unit,
 ) {
-    var sheet by remember { mutableStateOf(false) }
-    val reports = reportSong?.let { LocalReports.current[it.id] }.orEmpty()
-    val fullMenu: (@Composable ColumnScope.(dismiss: () -> Unit) -> Unit)? =
-        if (menu == null && !reportable) null
-        else { dismiss ->
-            menu?.invoke(this, dismiss)
-            if (reportable) ReportMenuEntries(reportSong, dismiss)
-        }
-    ListGroupItem(
-        index, count, modifier = Modifier.testTag(tag), current = current, onClick = onClick,
-        onLongClick = if (fullMenu != null) { { sheet = true } } else null,
-    ) {
-        art(Modifier.alpha(if (enabled) 1f else 0.45f))
-        val meta = listOfNotNull(
-            artist.takeIf { it.isNotBlank() && it != "Unknown" },
-            formatDuration(durationSec).takeIf { it.isNotEmpty() },
-            extraMeta,
-        ).joinToString(" · ")
-        TitleAndMeta(
-            title = title.ifBlank { "Untitled" },
-            meta = meta,
-            titleColor = when {
-                current -> Palette.accentFgStrong
-                !enabled -> Palette.fg3
-                else -> Palette.fg
-            },
-            titleWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
-            titleLeading = if (current) { { EqualizerIcon(playing = currentPlaying) } } else null,
-            metaLeading = if (download is DownloadState.Done) { { DownloadMarkIcon(DownloadMark.Downloaded, size = 14.dp, label = "On this device") } } else null,
-            extra = if (download != null || detail != null) {
-                {
-                    download?.let { DownloadLine(it) }
-                    detail?.let { Text(it, color = Palette.fg3, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
-                }
-            } else null,
-            titleTrailing = if (reports.isNotEmpty()) { { ReportIcon(reportSong!!, reports, size = 26.dp) } } else null,
-        )
-        if (download != null) DownloadButton(download, onDownload, onCancelDownload)
-        if (fullMenu != null) RowMenu(tag, fullMenu)
-    }
-    if (sheet && fullMenu != null) {
-        SongActionsSheet(
-            title = title,
-            subtitle = artist.takeIf { it.isNotBlank() && it != "Unknown" },
-            onDismiss = { sheet = false },
-        ) { dismiss -> fullMenu(dismiss) }
-    }
-}
-
-/** Only says something while it matters: queued, a percentage, or why it failed. */
-@Composable
-private fun DownloadLine(state: DownloadState) {
-    val (text, color) = when (state) {
-        is DownloadState.Queued -> "Queued for download" to Palette.accentFg
-        is DownloadState.InProgress -> (state.fraction?.let { "Downloading ${(it * 100).toInt()}%" } ?: "Downloading…") to Palette.accentFg
-        is DownloadState.Failed -> "Download failed: ${state.message}" to Palette.danger
-        else -> return
-    }
-    Text(text, color = color, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-}
-
-/**
- * Not downloaded: a download icon. Queued or downloading: a spinner/ring
- * (tap to cancel). On the device: a green check, which is just a label.
- */
-@Composable
-fun DownloadButton(state: DownloadState, onDownload: (() -> Unit)?, onCancel: (() -> Unit)?) {
-    when (state) {
-        is DownloadState.Absent -> if (onDownload != null) {
-            IconAction(AppIcons.Download, "Download", tag = "download", onClick = onDownload)
-        }
-        is DownloadState.Failed -> if (onDownload != null) {
-            IconAction(AppIcons.Download, "Retry download", tag = "download", tint = Palette.danger, onClick = onDownload)
-        }
-        is DownloadState.Queued, is DownloadState.InProgress -> {
-            val fraction = (state as? DownloadState.InProgress)?.fraction
-            IconButton(onClick = { onCancel?.invoke() }, modifier = Modifier.size(48.dp).testTag("cancel-download")) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (fraction != null) {
-                        CircularProgressIndicator(
-                            progress = { fraction }, color = Palette.accentFg, trackColor = Palette.bg3,
-                            strokeWidth = 2.5.dp, modifier = Modifier.size(22.dp),
-                        )
-                    } else {
-                        CircularProgressIndicator(color = Palette.accentFg, trackColor = Palette.bg3,
-                                                  strokeWidth = 2.5.dp, modifier = Modifier.size(22.dp))
-                    }
-                    Icon(AppIcons.Close, contentDescription = "Cancel download", tint = Palette.fg3,
-                         modifier = Modifier.size(11.dp))
-                }
-            }
-        }
-        // On the phone: the downloaded mark in the row's muted line says it (Spotify's green circle).
-        is DownloadState.Done -> Unit
-    }
-}
-
-@Composable
-private fun RowMenu(tag: String, content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconAction(AppIcons.More, "More actions", tag = "menu:$tag") { open = true }
-        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) { content { open = false } }
-    }
-}
-
-/** One entry of a row's ⋮ menu. */
-@Composable
-fun MenuEntry(
-    text: String,
-    icon: ImageVector,
-    tag: String,
-    destructive: Boolean = false,
-    enabled: Boolean = true,
-    /** A muted second line (e.g. your current report reason). */
-    description: String? = null,
-    onClick: () -> Unit,
-) {
-    val color = if (destructive) Palette.danger else Palette.fg
-    DropdownMenuItem(
-        text = {
-            if (description == null) Text(text, fontSize = 15.sp)
-            else androidx.compose.foundation.layout.Column {
-                Text(text, fontSize = 15.sp)
-                Text(description, fontSize = 12.sp, color = if (enabled) Palette.fg3 else Palette.fg4,
-                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        },
-        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.testTag(tag),
-        colors = MenuDefaults.itemColors(
-            textColor = color, leadingIconColor = if (destructive) Palette.danger else Palette.fg3,
-            disabledTextColor = Palette.fg4, disabledLeadingIconColor = Palette.fg4,
-        ),
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = Dimens.inset - Dimens.rowBleed)
+            .pressable(
+                ControlShape,
+                fill = when {
+                    lifted -> Palette.pressed
+                    current -> Palette.accentSubtle
+                    else -> Color.Transparent
+                },
+                onLongClick = onLongClick, onLongClickLabel = onLongClickLabel, onClick = onClick,
+            )
+            .heightIn(min = Dimens.rowHeight).padding(start = Dimens.rowBleed, top = 6.dp, bottom = 6.dp).testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
     )
 }
 
-/** A row of the play-all controls above a list: Play (primary), Shuffle, extra. */
+/** A row's two lines: the title (equaliser before it, marks after it) and the muted line under it. */
 @Composable
-fun PlayAllBar(
-    playEnabled: Boolean,
-    onPlay: () -> Unit,
-    onShuffle: () -> Unit,
-    modifier: Modifier = Modifier,
-    trailing: @Composable () -> Unit = {},
+fun RowScope.RowText(
+    title: String,
+    meta: String,
+    current: Boolean = false,
+    playing: Boolean = false,
+    dimmed: Boolean = false,
+    metaColour: Color = Palette.fg3,
+    titleTrailing: (@Composable () -> Unit)? = null,
+    metaLeading: (@Composable RowScope.() -> Unit)? = null,
+    extra: (@Composable () -> Unit)? = null,
 ) {
-    Row(modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        PrimaryButton("Play", onPlay, icon = AppIcons.Play, enabled = playEnabled, tag = "play-all")
-        Box(Modifier.padding(start = 8.dp)) {
-            SecondaryButton("Shuffle", onShuffle, icon = AppIcons.Shuffle, enabled = playEnabled, tag = "shuffle-all")
+    Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (current) {
+                EqualizerIcon(playing)
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(title, style = if (current) Type.rowStrong else Type.row, fontWeight = if (dimmed && !current) FontWeight.Normal else null,
+                 color = if (current) Palette.accentFgStrong else if (dimmed) Palette.fg3 else Palette.fg,
+                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            // Taller than the line it stands on, without pushing the next one down.
+            if (titleTrailing != null) Box(Modifier.height(20.dp).wrapContentHeight(unbounded = true)) { titleTrailing() }
         }
-        Box(Modifier.weight(1f))
-        trailing()
+        if (meta.isNotEmpty() || metaLeading != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                metaLeading?.invoke(this)
+                Text(meta, style = Type.meta, color = metaColour, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        extra?.invoke()
+    }
+}
+
+/**
+ * A song in any list: cover, title (and the broken-song icon), a muted line
+ * (downloaded mark, artist · time), ⋮. Tapping the row plays; a long-press
+ * opens the same menu as ⋮, a bottom sheet. The song playing has the accent
+ * tint, the equaliser and a semibold accent title. While it downloads, a ring
+ * sits before ⋮; tapping it cancels.
+ */
+@Composable
+fun SongRow(
+    tag: String,
+    /** The library song behind the row; null for a playlist entry that is not in the library. */
+    song: Song?,
+    onClick: (() -> Unit)?,
+    onMenu: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    title: String = song?.title.orEmpty(),
+    artist: String = song?.artist.orEmpty(),
+    durationSec: Int? = song?.durationSec,
+    download: DownloadState? = null,
+    onCancelDownload: (() -> Unit)? = null,
+    /** Why it cannot play now ("not in the library", "not on this device"): the row is dimmed and says it. */
+    unavailable: String? = null,
+    /** More of the muted line (a file's type and size). */
+    extraMeta: String? = null,
+    /** Muted lines under the row (the Broken list's reasons). */
+    detail: String? = null,
+    /** False: the row never shows as playing (a list of other copies of it). */
+    marksPlaying: Boolean = true,
+    /** Instead of ⋮ (the queue's remove button, Add songs' +). */
+    trailing: (@Composable () -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
+) {
+    val now = LocalPlaying.current
+    val current = marksPlaying && song != null && now.songId == song.id
+    val reports = song?.let { LocalReports.current[it.id] }.orEmpty()
+    val name = artist.takeIf { it.isNotBlank() && it != "Unknown" }
+    ListRow(tag, modifier, current, onClick = onClick, onLongClick = onMenu) {
+        leading?.invoke()
+        SongArt(song?.id, song?.youtubeId, name, Modifier.alpha(if (unavailable != null) 0.45f else 1f))
+        val failed = download as? DownloadState.Failed
+        RowText(
+            title = title.ifBlank { "Untitled" },
+            meta = listOfNotNull(name, formatDuration(durationSec).takeIf { it.isNotEmpty() }, extraMeta, unavailable).joinToString(" · "),
+            current = current, playing = now.playing, dimmed = unavailable != null,
+            metaLeading = if (download is DownloadState.Done) {
+                {
+                    DownloadMarkIcon(DownloadMark.Downloaded, size = 14.dp, label = "On this device")
+                    Spacer(Modifier.width(5.dp))
+                }
+            } else null,
+            titleTrailing = if (reports.isNotEmpty()) { { ReportIcon(song!!, reports, size = 32.dp) } } else null,
+            extra = if (failed != null || detail != null) {
+                {
+                    if (failed != null) Text("Download failed: ${failed.message}", style = Type.meta, color = Palette.danger, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (detail != null) Text(detail, style = Type.meta, color = Palette.fg3, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                }
+            } else null,
+        )
+        if (download is DownloadState.Queued || download is DownloadState.InProgress) {
+            DownloadingRing((download as? DownloadState.InProgress)?.fraction, onCancelDownload)
+        }
+        if (trailing != null) trailing()
+        else if (onMenu != null) IconAction(AppIcons.More, "More actions for ${title.ifBlank { "this song" }}", tag = "menu:$tag", tint = Palette.fg3, onClick = onMenu)
+    }
+}
+
+/** Downloading: a ring with a small cross in it. Tapping it cancels. */
+@Composable
+fun DownloadingRing(fraction: Float?, onCancel: (() -> Unit)?) {
+    Box(
+        Modifier.size(Dimens.touchTarget).let { if (onCancel != null) it.clickableNoRipple(onCancel) else it }
+            .semantics { contentDescription = if (onCancel != null) "Cancel download" else "Downloading" }.testTag("cancel-download"),
+        contentAlignment = Alignment.Center,
+    ) {
+        ProgressRing(fraction, Modifier.size(22.dp), stroke = 2.5.dp)
+        if (onCancel != null) Icon(AppIcons.Close, contentDescription = null, tint = Palette.fg3, modifier = Modifier.size(11.dp))
     }
 }

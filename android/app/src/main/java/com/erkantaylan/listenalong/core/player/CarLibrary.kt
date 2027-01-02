@@ -17,6 +17,7 @@ import androidx.media3.session.SessionError
 import com.erkantaylan.listenalong.core.domain.sortedForDevice
 import com.erkantaylan.listenalong.core.domain.toSong
 import com.erkantaylan.listenalong.core.model.Playlist
+import com.erkantaylan.listenalong.core.model.PlayContext
 import com.erkantaylan.listenalong.core.model.Song
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
@@ -192,13 +193,13 @@ class CarLibrary(
         startPositionMs: Long,
     ): ListenableFuture<MediaItemsWithStartPosition> {
         if (mediaItems.all { it.localConfiguration != null }) {
-            return Futures.immediateFuture(MediaItemsWithStartPosition(mediaItems, startIndex, startPositionMs))
+            return Futures.immediateFuture(keepWaiting(mediaSession.player, MediaItemsWithStartPosition(mediaItems, startIndex, startPositionMs)))
         }
         return future {
             val single = mediaItems.singleOrNull()
             val query = single?.requestMetadata?.searchQuery
             val node = single?.let { CarNode.parse(it.mediaId) }
-            when {
+            val queue = when {
                 query != null -> queueFor(CarList.Search(query.trim()), start = 0, shuffle = false, player = mediaSession.player)
                 node is CarNode.Track -> {
                     val songs = songs(node.list)
@@ -211,7 +212,17 @@ class CarLibrary(
                     MediaItemsWithStartPosition(items, startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)), startPositionMs)
                 }
             }
+            keepWaiting(mediaSession.player, queue)
         }
+    }
+
+    /** Starting something else replaces the context and keeps the songs added by hand ([QueueRules.keepWaiting]). */
+    private fun keepWaiting(player: Player, queue: MediaItemsWithStartPosition): MediaItemsWithStartPosition {
+        val waiting = (0 until player.mediaItemCount).filter { it != player.currentMediaItemIndex }
+            .map(player::getMediaItemAt).filter(MediaItems::isManual)
+        if (waiting.isEmpty() || queue.mediaItems.isEmpty()) return queue
+        val start = queue.startIndex.coerceIn(0, queue.mediaItems.size - 1)
+        return MediaItemsWithStartPosition(QueueRules.keepWaiting(queue.mediaItems, start, waiting), start, queue.startPositionMs)
     }
 
     /** "Add to queue" from a controller: each track becomes one playable item. */
@@ -232,7 +243,7 @@ class CarLibrary(
             val song = songs.getOrNull(CarNode.startIndex(songs, node.index, node.songId))?.takeIf { it.id == node.songId }
                 ?: return@mapNotNull null
             PlayQueue.build(listOf(song), 0, graph.readableDownloads(), streamUrl(), online)
-                .entries.firstOrNull()?.let { MediaItems.forEntry(it, listTitle(node.list), graph.coverUri) }
+                .entries.firstOrNull()?.let { MediaItems.forEntry(it, context(node.list), graph.coverUri, manual = true) }
         }
         if (resolved.isEmpty()) throw IOException(if (online) "Nothing to play" else "Offline, and this song is not on the phone")
         return resolved
@@ -252,8 +263,8 @@ class CarLibrary(
         if (queue.entries.isEmpty()) {
             throw IOException(if (online) "Nothing to play here" else "Offline, and none of these songs are on the phone")
         }
-        val label = contextLabel(list)
-        val items = queue.entries.map { MediaItems.forEntry(it, label, graph.coverUri) }
+        val context = context(list)
+        val items = queue.entries.map { MediaItems.forEntry(it, context, graph.coverUri) }
         // Shuffle in the car is the app's Shuffle button: shuffle on, a random first song.
         // Otherwise the shuffle setting is left as it is, as in the app.
         if (shuffle) player.shuffleModeEnabled = true
@@ -333,12 +344,12 @@ class CarLibrary(
         is CarList.Search -> "Search: ${list.query}"
     }
 
-    /** What the app's player shows under the title ("from …"). */
-    private fun contextLabel(list: CarList): String = when (list) {
-        CarList.Device -> "On device"
-        CarList.Library -> "Library"
-        is CarList.Playlist -> listTitle(list)
-        is CarList.Search -> "Search"
+    /** What the app's player shows as "Playing from", and where tapping it leads. */
+    private fun context(list: CarList): PlayContext = when (list) {
+        CarList.Device -> PlayContext.Downloads
+        CarList.Library -> PlayContext.Library
+        is CarList.Playlist -> PlayContext.playlist(list.playlistId, listTitle(list))
+        is CarList.Search -> PlayContext.Search
     }
 
     // ---- Items -------------------------------------------------------------------------------

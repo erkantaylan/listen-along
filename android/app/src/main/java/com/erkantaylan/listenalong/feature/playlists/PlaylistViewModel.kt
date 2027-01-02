@@ -2,9 +2,12 @@ package com.erkantaylan.listenalong.feature.playlists
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.erkantaylan.listenalong.core.data.ListPrefs
 import com.erkantaylan.listenalong.core.data.Loaded
+import com.erkantaylan.listenalong.core.domain.ListRules
+import com.erkantaylan.listenalong.core.domain.SortBy
+import com.erkantaylan.listenalong.core.domain.SortKey
 import com.erkantaylan.listenalong.core.data.PlaylistRepository
-import com.erkantaylan.listenalong.core.download.BulkPlan
 import com.erkantaylan.listenalong.core.download.DownloadSnapshot
 import com.erkantaylan.listenalong.core.data.PlaylistDownloads
 import com.erkantaylan.listenalong.core.domain.PlaylistDownloadStatus
@@ -55,8 +58,14 @@ data class PlaylistDetailUi(
     val pending: PlaylistEdits.PendingRemoval? = null,
     /** A drag in progress (edit mode). */
     val drag: PlaylistEdits.Drag? = null,
+    val query: String = "",
+    val sort: SortBy = SortBy.Custom,
 ) {
-    val songs: List<Song> get() = entries.mapNotNull { it.toSong() }
+    /** The whole playlist in the chosen order: what plays, whatever the search hides. */
+    val ordered: List<PlaylistEntry> by lazy { ListRules.playlist(entries, sort) }
+    /** The rows on screen. Edit mode always shows the playlist's own order. */
+    val shown: List<PlaylistEntry> by lazy { if (editing) entries else ListRules.searchPlaylist(ordered, query) }
+    val songs: List<Song> by lazy { ordered.mapNotNull { it.toSong() } }
     val edits: PlaylistEdits get() = PlaylistEdits(entries, pending, drag)
 }
 
@@ -74,6 +83,7 @@ class PlaylistViewModel(
     private val messages: UserMessages,
     private val playlistDownloads: PlaylistDownloads,
     statuses: StateFlow<Map<String, PlaylistDownloadStatus>>,
+    private val prefs: ListPrefs? = null,
 ) : ViewModel() {
 
     /** The Download switch and what it is doing (downloaded, n of m, waiting for Wi-Fi…). */
@@ -102,6 +112,17 @@ class PlaylistViewModel(
         network.online.drop(1).filter { it }.onEach {
             _state.value.takeIf { d -> d.fromCache || d.error != null }?.let { refresh() }
         }.launchIn(viewModelScope)
+        // Renamed, pinned or made private from its menu elsewhere.
+        repo.observePlaylists().onEach { list ->
+            list.firstOrNull { it.id == playlistId }?.let { p -> _state.update { it.copy(playlist = p) } }
+        }.launchIn(viewModelScope)
+        // Songs added to it from elsewhere (Add songs, Add to playlist).
+        repo.changed.filter { it == playlistId }.onEach {
+            val cached = repo.cachedSongs(playlistId)
+            if (cached != null && !_state.value.editing && editsInFlight == 0) show(Loaded(cached))
+            // The saved copy may be older than the change (its re-read can fail): the sync asks the server itself.
+            if (playlistDownloads.isDownloaded(playlistId)) viewModelScope.launch { runCatching { playlistDownloads.sync() } }
+        }.launchIn(viewModelScope)
     }
 
     private fun initial(): PlaylistDetailUi {
@@ -112,7 +133,18 @@ class PlaylistViewModel(
             playlist = cached?.playlist ?: known,
             entries = cached?.songs.orEmpty(),
             loading = cached == null,
+            sort = prefs?.playlistSort(playlistId) ?: SortBy.Custom,
         )
+    }
+
+    fun onQueryChange(query: String) {
+        _state.update { it.copy(query = query) }
+    }
+
+    fun sortBy(key: SortKey) {
+        val next = _state.value.sort.choose(key)
+        prefs?.setPlaylistSort(playlistId, next)
+        _state.update { it.copy(sort = next) }
     }
 
     fun refresh() {
@@ -175,16 +207,21 @@ class PlaylistViewModel(
         viewModelScope.launch { runCatching { playlistDownloads.sync() } }
     }
 
-    private fun apply(loaded: Loaded<PlaylistSongs>) {
+    private fun show(loaded: Loaded<PlaylistSongs>) {
         _state.update {
             it.copy(
                 playlist = loaded.value.playlist ?: it.playlist,
-                entries = loaded.value.songs,
+                // A removal waiting for its Undo is not on the server yet: it stays out of the list.
+                entries = loaded.value.songs.filter { e -> e.entryId != it.pending?.entry?.entryId },
                 loading = false, refreshing = false,
                 fromCache = loaded.fromCache, savedAt = loaded.savedAt,
                 error = null,
             )
         }
+    }
+
+    private fun apply(loaded: Loaded<PlaylistSongs>) {
+        show(loaded)
         // A downloaded playlist follows what was just loaded: songs added since download now.
         if (!loaded.fromCache && playlistDownloads.isDownloaded(playlistId)) {
             viewModelScope.launch { runCatching { playlistDownloads.sync(mapOf(playlistId to loaded.value)) } }
@@ -212,12 +249,6 @@ class PlaylistViewModel(
         _closed.tryEmit(Unit)
     }
 
-    /** What "Download playlist" would fetch, for its confirm dialog. */
-    fun downloadPlan(): BulkPlan = BulkPlan.of(_state.value.songs, downloads.snapshot())
-
-    /** Queues the plan's songs (and makes the ones already here the user's own). Returns how many were added. */
-    fun download(plan: BulkPlan): Int = downloads.enqueue(plan.all)
-
     fun downloadSong(song: Song) {
         downloads.enqueue(listOf(song))
     }
@@ -232,7 +263,7 @@ class PlaylistViewModel(
     fun startEditing() {
         val d = _state.value
         if (d.playlist?.editable != true || d.fromCache) return
-        _state.update { it.copy(editing = true) }
+        _state.update { it.copy(editing = true, query = "") }
     }
 
     fun finishEditing() {
