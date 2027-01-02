@@ -1,295 +1,178 @@
 package com.erkantaylan.listenalong.feature.downloads
 
-import com.erkantaylan.listenalong.core.designsystem.IconAction
-import com.erkantaylan.listenalong.core.designsystem.CardShape
-import com.erkantaylan.listenalong.core.designsystem.CoverTile
-import com.erkantaylan.listenalong.core.designsystem.Dimens
-import com.erkantaylan.listenalong.core.designsystem.QuietButton
-import com.erkantaylan.listenalong.core.designsystem.SecondaryButton
-import com.erkantaylan.listenalong.core.designsystem.dialogEdge
-import com.erkantaylan.listenalong.core.domain.PlaylistDownloadStatus
-import com.erkantaylan.listenalong.core.ui.PlaylistDownloadLine
-import com.erkantaylan.listenalong.core.ui.SongArt
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import com.erkantaylan.listenalong.core.model.formatBytes
-import com.erkantaylan.listenalong.core.domain.toSong
-import com.erkantaylan.listenalong.core.ui.AppActions
-import com.erkantaylan.listenalong.core.designsystem.AppIcons
-import com.erkantaylan.listenalong.core.designsystem.AppTopBar
-import com.erkantaylan.listenalong.core.designsystem.ConfirmDialog
-import com.erkantaylan.listenalong.core.designsystem.DangerButton
-import com.erkantaylan.listenalong.core.designsystem.EmptyState
-import com.erkantaylan.listenalong.core.designsystem.SectionHeading
-import com.erkantaylan.listenalong.core.designsystem.TextInput
-import com.erkantaylan.listenalong.core.ui.MenuEntry
-import com.erkantaylan.listenalong.core.ui.MusicAccessOffNotice
-import com.erkantaylan.listenalong.core.ui.MusicAccessPrompt
-import com.erkantaylan.listenalong.core.ui.PlayAllBar
-import com.erkantaylan.listenalong.core.ui.SongRow
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.erkantaylan.listenalong.core.download.DownloadSnapshot
-import com.erkantaylan.listenalong.core.download.Downloads
-import com.erkantaylan.listenalong.core.player.NowPlaying
-import com.erkantaylan.listenalong.core.storage.FileNames
-import com.erkantaylan.listenalong.core.storage.LocalSong
-import com.erkantaylan.listenalong.core.storage.MediaStoreAudio
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.erkantaylan.listenalong.core.designsystem.AppIcons
+import com.erkantaylan.listenalong.core.designsystem.AppSheet
+import com.erkantaylan.listenalong.core.designsystem.CoverTile
+import com.erkantaylan.listenalong.core.designsystem.EmptyState
+import com.erkantaylan.listenalong.core.designsystem.GroupLabel
+import com.erkantaylan.listenalong.core.designsystem.IconAction
+import com.erkantaylan.listenalong.core.designsystem.ListTools
+import com.erkantaylan.listenalong.core.designsystem.NoMatch
 import com.erkantaylan.listenalong.core.designsystem.Palette
-import kotlinx.coroutines.launch
+import com.erkantaylan.listenalong.core.designsystem.PlayButton
+import com.erkantaylan.listenalong.core.designsystem.QuietButton
+import com.erkantaylan.listenalong.core.designsystem.SecondaryButton
+import com.erkantaylan.listenalong.core.designsystem.SheetHeader
+import com.erkantaylan.listenalong.core.designsystem.SheetItem
+import com.erkantaylan.listenalong.core.designsystem.SortChoice
+import com.erkantaylan.listenalong.core.designsystem.SortState
+import com.erkantaylan.listenalong.core.designsystem.Type
+import com.erkantaylan.listenalong.core.designsystem.rememberListSearch
+import com.erkantaylan.listenalong.core.domain.ListRules
+import com.erkantaylan.listenalong.core.domain.PlaylistDownloadStatus
+import com.erkantaylan.listenalong.core.domain.SortKey
+import com.erkantaylan.listenalong.core.domain.toSong
+import com.erkantaylan.listenalong.core.download.DownloadState
+import com.erkantaylan.listenalong.core.model.PlayContext
+import com.erkantaylan.listenalong.core.model.formatBytes
+import com.erkantaylan.listenalong.core.storage.FileNames
+import com.erkantaylan.listenalong.core.storage.MediaStoreAudio
+import com.erkantaylan.listenalong.core.ui.AppActions
+import com.erkantaylan.listenalong.core.ui.ListRow
+import com.erkantaylan.listenalong.core.ui.LocalPlaying
+import com.erkantaylan.listenalong.core.ui.MusicAccessOffNotice
+import com.erkantaylan.listenalong.core.ui.MusicAccessPrompt
+import com.erkantaylan.listenalong.core.ui.PlaylistDownloadLine
+import com.erkantaylan.listenalong.core.ui.Refreshable
+import com.erkantaylan.listenalong.core.ui.ScrollToTop
+import com.erkantaylan.listenalong.core.ui.SongMenu
+import com.erkantaylan.listenalong.core.ui.SongRow
+import com.erkantaylan.listenalong.core.ui.StopDownloadDialog
+import com.erkantaylan.listenalong.core.ui.dimmed
+import com.erkantaylan.listenalong.core.ui.songCount
 
-@OptIn(ExperimentalComposeUiApi::class, ExperimentalMaterial3Api::class)
+/** Library ▸ Downloads: what is on this phone. The queue while it runs, downloaded playlists, then songs on their own. */
 @Composable
-fun OnDeviceScreen(
-    viewModel: OnDeviceViewModel,
-    nowPlaying: NowPlaying,
-    actions: AppActions,
-    online: Boolean,
-    onOpenPlaylist: (String) -> Unit,
-) {
+fun DownloadsList(viewModel: OnDeviceViewModel, actions: AppActions) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var deleting by remember { mutableStateOf<LocalSong?>(null) }
     var forgetting by remember { mutableStateOf<DeviceListPlaylist?>(null) }
+    var menu by remember { mutableStateOf(false) }
     val snapshot = state.snapshot
-    val query = state.query
-
-    BackHandler(enabled = query.isNotEmpty()) { viewModel.onQueryChange("") }
-
+    val now = LocalPlaying.current
+    val context = PlayContext.Downloads
+    val list = rememberLazyListState()
+    ScrollToTop(list)
+    val search = rememberListSearch(state.query, viewModel::onQueryChange)
     val songs = state.songs
-    val asSongs = remember(songs) { state.asSongs }
-    val totalBytes = state.totalBytes
+    // Play and Shuffle take everything on the phone, the playlists' songs included.
+    val all = remember(state.allSongs) { state.allAsSongs }
+    val own = remember(songs) { state.asSongs }
+    val empty = snapshot.downloaded.isEmpty() && state.playlists.isEmpty() && snapshot.pending.isEmpty()
 
-    Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-        AppTopBar(
-            title = "On device",
-            subtitle = {
-                Text("${snapshot.downloaded.size} songs · ${formatBytes(totalBytes)}", color = Palette.fg3, fontSize = 12.sp)
-            },
-        )
-
-        TextInput(
-            value = query,
-            onValueChange = viewModel::onQueryChange,
-            placeholder = "Filter downloads",
-            tag = "filter",
-            leadingIcon = AppIcons.Search,
-            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp),
-        )
-
-        MusicAccessPrompt(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp))
-        MusicAccessOffNotice(
-            state.reclaimedCount,
-            Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp),
-        )
-
-        PullToRefreshBox(
-            isRefreshing = state.refreshing,
-            onRefresh = viewModel::refresh,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-                if (snapshot.pending.isNotEmpty()) {
-                    item(key = "downloading-header") {
-                        SectionHeading("Downloading — ${snapshot.pending.size}") {
-                            DangerButton("Cancel all", viewModel::cancelAll, tag = "cancel-all", compact = true)
-                        }
+    Refreshable(state.refreshing, viewModel::refresh) {
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 16.dp)) {
+            item(key = "tools") {
+                ListTools(
+                    search, state.query, viewModel::onQueryChange, "Search downloads",
+                    SortState(ListRules.DOWNLOAD_SORTS.map { SortChoice(it.wire, if (it == SortKey.DATE_ADDED) "Recently added" else it.label) }, state.sort.key.wire, state.sort.ascending) {
+                        viewModel.sortBy(SortKey.of(it)!!)
+                    },
+                ) {
+                    IconAction(AppIcons.Shuffle, "Shuffle play", tag = "shuffle-all", enabled = all.isNotEmpty(), toggled = if (now.contextKey == context.key) now.shuffle else null) {
+                        actions.shufflePlay(now, context, all)
                     }
-                    itemsIndexed(snapshot.pending, key = { _, s -> "q-${s.id}" }) { i, song ->
-                        SongRow(
-                            index = i, count = snapshot.pending.size, tag = "pending:${song.id}",
-                            title = song.title.ifBlank { FileNames.baseName(song.artist, song.title) },
-                            artist = song.artist, durationSec = song.durationSec,
-                            download = snapshot.stateOf(song.id), current = false,
-                            onClick = null,
-                            onCancelDownload = { viewModel.cancel(song.id) },
-                            art = { SongArt(song.id, song.youtubeId, it) },
-                        )
-                    }
+                    PlayButton(now.contextKey == context.key && now.playing, { actions.playOrPause(now, context, all) }, size = 40.dp, enabled = all.isNotEmpty())
                 }
-
-                // Downloaded playlists first, as Spotify's Downloaded shelf; then the songs downloaded on their own.
-                if (state.playlists.isNotEmpty()) {
-                    item(key = "playlists-header") { SectionHeading("Downloaded playlists — ${state.playlists.size}") }
-                    items(state.playlists, key = { "p-${it.id}" }) { p ->
-                        DevicePlaylistRow(
-                            p,
-                            onOpen = { if (p.status !is PlaylistDownloadStatus.Unavailable) onOpenPlaylist(p.id) else forgetting = p },
-                            onForget = { forgetting = p },
-                        )
-                    }
-                    item(key = "songs-header") {
-                        SectionHeading(if (songs.isEmpty()) "Songs" else "Songs — ${songs.size}")
-                    }
+            }
+            item(key = "facts") {
+                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(
+                        if (snapshot.downloaded.isEmpty()) "Nothing on this phone yet" else "${songCount(snapshot.downloaded.size)} · ${formatBytes(state.totalBytes)} on this phone",
+                        style = Type.meta, color = Palette.fg3, modifier = Modifier.weight(1f).padding(start = 16.dp),
+                    )
+                    IconAction(AppIcons.More, "More actions for downloads", tag = "menu:downloads", tint = Palette.fg3, modifier = Modifier.padding(end = 8.dp)) { menu = true }
                 }
-
-                if (songs.isEmpty() && state.playlists.isEmpty()) {
-                    item(key = "empty") {
-                        EmptyState(
-                            title = if (query.isNotBlank()) "Nothing matches." else "Nothing downloaded yet",
-                            body = if (query.isNotBlank()) null
-                                   else "Use the download button on a song or a playlist. Downloaded songs play with no connection.",
-                            icon = if (query.isNotBlank()) AppIcons.Search else AppIcons.Download,
-                        )
-                    }
-                } else if (state.allSongs.isNotEmpty()) {
-                    item(key = "play-all") {
-                        // Play / Shuffle everything on the phone, playlists' songs included.
-                        val all = state.allAsSongs
-                        PlayAllBar(
-                            playEnabled = true,
-                            onPlay = { actions.play(all, 0, "On device", false) },
-                            onShuffle = { actions.play(all, 0, "On device", true) },
-                        ) {
-                            Text("${all.size} songs", color = Palette.fg3, fontSize = 12.sp, modifier = Modifier.padding(end = 4.dp))
-                        }
-                    }
-                    if (songs.isEmpty()) {
-                        item(key = "no-own-songs") {
-                            Text(
-                                "Every song here belongs to a downloaded playlist.",
-                                color = Palette.fg3, fontSize = 13.sp,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                            )
-                        }
-                    }
+            }
+            item(key = "notices") {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    MusicAccessPrompt(Modifier.padding(vertical = 8.dp))
+                    MusicAccessOffNotice(state.reclaimedCount, Modifier.padding(vertical = 8.dp))
                 }
-                itemsIndexed(songs, key = { _, s -> s.songId }) { i, song ->
+            }
+            if (empty) item(key = "empty") {
+                EmptyState("Nothing is downloaded yet.", "Download a song from its ⋮ menu, or a whole playlist on its page. It then plays with no connection.") {
+                    SecondaryButton("Show playlists", { actions.openLibrary("playlists") }, tag = "show-playlists")
+                }
+            }
+            if (snapshot.pending.isNotEmpty()) {
+                item(key = "downloading-header") {
+                    GroupLabel("Downloading ${songCount(snapshot.pending.size)}") { QuietButton("Cancel all", viewModel::cancelAll, accent = false, tag = "cancel-all") }
+                }
+                items(snapshot.pending, key = { "q-${it.id}" }, contentType = { "song" }) { song ->
                     SongRow(
-                        index = i, count = songs.size, tag = "local:${song.songId}",
-                        title = song.title.ifBlank { song.displayName },
-                        artist = song.artist,
-                        durationSec = song.durationSec,
-                        download = null,
-                        current = nowPlaying.songId == song.songId,
-                        currentPlaying = nowPlaying.isPlaying,
-                        extraMeta = "${song.displayName.substringAfterLast('.', "").uppercase()} · ${formatBytes(song.bytes)}",
-                        onClick = { actions.play(asSongs, i, "On device", false) },
-                        reportSong = asSongs[i],
-                    ) { dismiss ->
-                        MenuEntry("Add to playlist", AppIcons.PlaylistAdd, "menu-add-to-playlist", enabled = online) {
-                            dismiss(); actions.addToPlaylist(listOf(song.toSong()))
+                        tag = "pending:${song.id}", song = com.erkantaylan.listenalong.core.model.Song(song.id, song.youtubeId, song.title, song.artist),
+                        title = song.title.ifBlank { FileNames.baseName(song.artist, song.title) }, durationSec = song.durationSec,
+                        download = snapshot.stateOf(song.id), onClick = null, onMenu = null, onCancelDownload = { viewModel.cancel(song.id) }, marksPlaying = false,
+                    )
+                }
+            }
+            if (state.playlists.isNotEmpty()) {
+                item(key = "playlists-header") { GroupLabel("Playlists") }
+                items(state.playlists, key = { "p-${it.id}" }, contentType = { "playlist" }) { p ->
+                    val gone = p.status is PlaylistDownloadStatus.Unavailable
+                    ListRow("device-playlist:${p.id}", current = now.contextKey == PlayContext.playlist(p.id, "").key,
+                            onClick = { if (gone) forgetting = p else actions.openPlaylist(p.id) }, onLongClick = { forgetting = p }) {
+                        CoverTile(p.id, p.name, size = 48.dp, modifier = Modifier.dimmed(gone))
+                        Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp)) {
+                            Text(p.name, style = Type.row, color = if (gone) Palette.fg3 else Palette.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            PlaylistDownloadLine(p.status)
                         }
-                        MenuEntry("Open in another app", AppIcons.OpenInNew, "menu-open") {
-                            dismiss(); actions.openExternal(song)
-                        }
-                        MenuEntry("Delete from device", AppIcons.Delete, "menu-delete", destructive = true) {
-                            dismiss(); deleting = song
-                        }
+                        IconAction(AppIcons.DownloadedCircle, "Stop downloading ${p.name}", tag = "menu:device-playlist:${p.id}", tint = Palette.success, iconSize = 22.dp) { forgetting = p }
                     }
                 }
-                if (state.allSongs.isNotEmpty()) {
-                    item(key = "where") {
-                        Text(
-                            "Saved as plain audio files in ${MediaStoreAudio.RELATIVE_PATH}",
-                            color = Palette.fg4, fontSize = 12.sp, textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        )
-                    }
+            }
+            if (songs.isNotEmpty()) {
+                item(key = "songs-header") { GroupLabel(if (state.playlists.isEmpty()) "Songs" else "Songs downloaded on their own") }
+                items(songs, key = { it.songId }, contentType = { "song" }) { local ->
+                    val song = remember(local) { local.toSong() }
+                    SongRow(
+                        tag = "local:${local.songId}", song = song, title = local.title.ifBlank { local.displayName }, download = DownloadState.Done(local),
+                        extraMeta = formatBytes(local.bytes),
+                        onClick = { actions.play(own, songs.indexOfFirst { it.songId == local.songId }.coerceAtLeast(0), context, false, null) },
+                        onMenu = { actions.songMenu(SongMenu(song)) },
+                    )
                 }
+            } else if (state.query.isNotBlank() && state.playlists.isEmpty()) {
+                item(key = "no-match") { NoMatch("downloads", state.query) { viewModel.onQueryChange(""); search.open = false } }
+            } else if (state.playlists.isNotEmpty() && state.query.isBlank()) {
+                item(key = "no-own-songs") {
+                    Text("Every song here belongs to a downloaded playlist.", style = Type.meta, color = Palette.fg3, modifier = Modifier.padding(16.dp))
+                }
+            }
+            if (snapshot.downloaded.isNotEmpty()) item(key = "where") {
+                Text("Saved as plain audio files in ${MediaStoreAudio.RELATIVE_PATH}", style = Type.small, color = Palette.fg4, modifier = Modifier.fillMaxWidth().padding(16.dp))
             }
         }
     }
 
-    deleting?.let { song ->
-        ConfirmDialog(
-            title = "Delete from the device?",
-            text = "\"${song.displayName}\" will be deleted from ${MediaStoreAudio.RELATIVE_PATH}. " +
-                "It stays in the library and can be downloaded again." +
-                viewModel.playlistsHolding(song.songId).takeIf { it.isNotEmpty() }?.let {
-                    "\n\nIt is in the downloaded playlist ${it.joinToString { n -> "\u201c$n\u201d" }}, which will download it again. " +
-                        "Turn that playlist's Download off to keep it off the phone."
-                }.orEmpty(),
-            confirmLabel = "Delete",
-            destructive = true,
-            onConfirm = {
-                deleting = null
-                viewModel.delete(song, actions.deleteWithConsent)
-            },
-            onDismiss = { deleting = null },
-        )
+    if (menu) {
+        AppSheet({ menu = false }, tag = "downloads-sheet", header = { SheetHeader("Downloads", "${songCount(snapshot.downloaded.size)} · ${formatBytes(state.totalBytes)}") }) { close ->
+            SheetItem("Find songs already in the folder", AppIcons.Search, "reclaim") { close(viewModel::refresh) }
+            SheetItem("Download settings", AppIcons.Settings, "download-settings") { close(actions.openSettings) }
+        }
     }
     forgetting?.let { p ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { forgetting = null },
-            containerColor = Palette.overlay,
-            titleContentColor = Palette.fg,
-            textContentColor = Palette.fg2,
-            shape = CardShape,
-            modifier = Modifier.dialogEdge(),
-            title = { Text("Stop downloading \u201c${p.name}\u201d?", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
-            text = {
-                Text(
-                    (if (p.status is PlaylistDownloadStatus.Unavailable)
-                        "This playlist was deleted or made private, so it is no longer synced. Its songs are still on this phone. "
-                    else "New songs of this playlist will no longer be downloaded. ") +
-                        "Remove the songs it downloaded too? Songs you downloaded yourself, and songs another downloaded playlist holds, stay.",
-                    fontSize = 14.sp, lineHeight = 20.sp,
-                )
-            },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SecondaryButton("Keep songs", { forgetting = null; viewModel.forget(p.id, removeFiles = false) }, tag = "stop-keep", compact = true)
-                    DangerButton("Remove", { forgetting = null; viewModel.forget(p.id, removeFiles = true) }, tag = "stop-remove", compact = true, solid = true)
-                }
-            },
-            dismissButton = { QuietButton("Cancel", { forgetting = null }, accent = false, tag = "dialog:dismiss") },
-        )
-    }
-}
-
-/** A downloaded playlist: its cover, its name, what its download is doing (Spotify's Downloaded list). */
-@Composable
-private fun DevicePlaylistRow(p: DeviceListPlaylist, onOpen: () -> Unit, onForget: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp)
-            .clip(RoundedCornerShape(Dimens.controlRadius))
-            .clickable(onClick = onOpen)
-            .heightIn(min = 64.dp)
-            .padding(start = 8.dp, top = 8.dp, bottom = 8.dp)
-            .testTag("device-playlist:${p.id}"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CoverTile(p.id, p.name, size = 48.dp, modifier = Modifier.alpha(if (p.status is PlaylistDownloadStatus.Unavailable) 0.5f else 1f))
-        Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp)) {
-            Text(p.name, color = Palette.fg, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-                 overflow = TextOverflow.Ellipsis)
-            PlaylistDownloadLine(p.status)
+        StopDownloadDialog(p.name, unavailable = p.status is PlaylistDownloadStatus.Unavailable, onDismiss = { forgetting = null }) { remove ->
+            forgetting = null
+            viewModel.forget(p.id, remove)
         }
-        IconAction(AppIcons.More, "Download actions for ${p.name}", tag = "menu:device-playlist:${p.id}", onClick = onForget)
     }
 }

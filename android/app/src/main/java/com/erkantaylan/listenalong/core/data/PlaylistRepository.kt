@@ -9,7 +9,11 @@ import com.erkantaylan.listenalong.core.model.PlaylistSongs
 import com.erkantaylan.listenalong.core.model.Visibility
 import com.erkantaylan.listenalong.core.storage.TextStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
@@ -113,6 +117,10 @@ class PlaylistRepository(
         if (seen != null && seen.first == server) seen.second else cachedPlaylists().orEmpty()
     }
 
+    private val _changed = MutableSharedFlow<String>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** A playlist whose songs were changed from somewhere else than its page (Add to playlist, Add songs, Undo). */
+    val changed: SharedFlow<String> = _changed.asSharedFlow()
+
     private fun publish(server: String) {
         observed.value = server to cache.playlists(server)?.value.orEmpty()
     }
@@ -205,7 +213,14 @@ class PlaylistRepository(
         // The new entry ids only come with a fresh read.
         runQuietly { songs(playlistId) }
         refreshListQuietly(client)
+        _changed.tryEmit(playlistId)
         return result
+    }
+
+    /** Undo of [add]: takes the new entries out again. */
+    suspend fun takeBack(playlistId: String, entryIds: List<String>) {
+        entryIds.forEach { remove(playlistId, it) }
+        _changed.tryEmit(playlistId)
     }
 
     suspend fun remove(playlistId: String, entryId: String): Loaded<PlaylistSongs> {

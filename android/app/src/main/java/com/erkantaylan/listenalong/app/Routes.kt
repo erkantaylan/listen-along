@@ -7,30 +7,38 @@ import kotlinx.serialization.Serializable
  * own ViewModel, scoped to its back stack entry; arguments travel in the
  * route (a playlist's id), never in a shared object.
  *
- *   LibraryRoute (start)
- *   PlaylistsGraph ── PlaylistsRoute ── PlaylistRoute(id)
- *   OnDeviceRoute
- *   SettingsRoute
- *
- * The full player is an overlay above all of them, not a destination: the
- * mini player and the notification open it over whatever is on screen.
+ * Each of the three tabs has a NavHost and a back stack of its own: its root,
+ * and over it any of the pages below. A playlist opened from Home stays in
+ * Home. The full player and its queue are overlays above all of them, not
+ * destinations: the mini player and the notification open them over whatever
+ * is on screen.
  */
 
 @Serializable
+data object HomeRoute
+
+@Serializable
+data object SearchRoute
+
+/** Library: one page whose kind chips choose the list (Playlists, Songs, Artists, Albums, Downloads). */
+@Serializable
 data object LibraryRoute
-
-/** The Playlists tab's own back stack: the list, then a playlist (restored when you come back to the tab). */
-@Serializable
-data object PlaylistsGraph
-
-@Serializable
-data object PlaylistsRoute
 
 @Serializable
 data class PlaylistRoute(val id: String)
 
+/** Adding songs to a playlist from inside it. */
 @Serializable
-data object OnDeviceRoute
+data class AddSongsRoute(val id: String)
+
+@Serializable
+data class ArtistRoute(val key: String)
+
+@Serializable
+data class AlbumRoute(val key: String)
+
+@Serializable
+data object RadioRoute
 
 @Serializable
 data object SettingsRoute

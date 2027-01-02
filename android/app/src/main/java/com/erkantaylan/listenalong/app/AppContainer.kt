@@ -6,6 +6,15 @@ import com.erkantaylan.listenalong.BuildConfig
 import com.erkantaylan.listenalong.core.auth.AuthController
 import com.erkantaylan.listenalong.core.data.AccountRepository
 import com.erkantaylan.listenalong.core.data.AppUpdates
+import com.erkantaylan.listenalong.core.data.ArtistRepository
+import com.erkantaylan.listenalong.core.data.ListPrefs
+import com.erkantaylan.listenalong.core.data.RecentsStore
+import com.erkantaylan.listenalong.core.data.StationRepository
+import com.erkantaylan.listenalong.core.player.RadioPlayer
+import com.erkantaylan.listenalong.core.player.RecentsRecorder
+import com.erkantaylan.listenalong.core.storage.TextStore
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.erkantaylan.listenalong.core.domain.UpdateRules
 import com.erkantaylan.listenalong.core.data.LibraryRepository
 import com.erkantaylan.listenalong.core.data.PlaylistCache
@@ -237,6 +246,31 @@ class AppContainer(context: Context) {
 
     val account = AccountRepository(::client)
 
+    /** Whose saved lists: the server and the account (empty while the account is not known yet). */
+    fun owner(): String = settings.config.value.let { "${it.baseUrl}|${it.userId.orEmpty()}" }
+
+    private val savedDir = File(app.filesDir, "saved-lists")
+
+    /** Every artist, and the songs of each one opened. */
+    val artists = ArtistRepository(
+        ::client, ::owner, FileTextStore(File(savedDir, "artists.json")), songsStore = { key -> FileTextStore(File(savedDir, "artist-$key.json")) },
+    )
+
+    /** Every listenable song with its album: Radio and the albums. */
+    val stations = StationRepository(::client, ::owner, FileTextStore(File(savedDir, "station.json")))
+
+    /** Home's "Recently added", for a first paint at once. */
+    val recentlyAddedStore: TextStore = FileTextStore(File(savedDir, "recently-added.json"))
+
+    /** What was played and searched lately, per server and account; never sent anywhere, forgotten on sign-out. */
+    val recents = RecentsStore(::owner, store = { key ->
+        val name = java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }.take(24)
+        FileTextStore(File(File(app.filesDir, "recents"), "$name.json"))
+    })
+
+    /** How lists were left: sorts, the Library's kind. */
+    val listPrefs = ListPrefs(PrefsTextStore(app, "lists", "lists_v1"))
+
     /** The update notice (never forced; never in debug or "-dev" builds unless asked). */
     val appUpdates = AppUpdates(
         api = ::client,
@@ -268,7 +302,13 @@ class AppContainer(context: Context) {
 
     val player = PlayerConnection(app, ::coverUri)
 
-    val playLauncher = PlayLauncher(player, settings.config, connectivity, ::client, ::readableDownloads)
+    val playLauncher = PlayLauncher(player, settings.config, connectivity, ::client, ::readableDownloads, appScope)
+
+    val radio = RadioPlayer(player, playLauncher, stations, appScope)
+
+    init {
+        RecentsRecorder(player.state, recents, appScope)
+    }
 
     val playerDependencies = PlayerDependencies(
         connectivity = connectivity,
@@ -296,6 +336,12 @@ class AppContainer(context: Context) {
         settings.config.onEach {
             playlistDownloads.reload()
             requestSync()
+        }.launchIn(appScope)
+        // Another server or account has other lists; its own saved copies first.
+        settings.config.map { owner() }.distinctUntilChanged().onEach {
+            recents.reload()
+            artists.loadSaved()
+            stations.loadSaved()
         }.launchIn(appScope)
         connectivity.online.drop(1).filter { it }.onEach { requestSync() }.launchIn(appScope)
         // The network settings: the background sync's constraints follow, waiting downloads re-check.

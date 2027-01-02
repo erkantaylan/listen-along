@@ -1,11 +1,15 @@
 package com.erkantaylan.listenalong.core.designsystem
 
+import android.animation.ValueAnimator
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.runtime.State
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,37 +19,44 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -58,176 +69,184 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /*
- * The web's controls that have no Material twin: the joined segmented control
- * for exclusive views (`.app-seg`), chips for real filters, the playlist cover
- * of initials (`.playlist-avatar.cover-N`), the equaliser of the playing row
- * and the downloaded mark. No accent edges: a selected or active thing is a
- * background tint (DESIGN.md "No accent edges").
+ * Chips, the covers of initials, the equaliser of the playing row, the
+ * downloaded mark and the switch. A selected or active thing is a background
+ * tint, never an edge (DESIGN.md "No accent edges").
  */
 
-/** One cell of a [SegmentedControl]. */
-data class Segment(val label: String, val tag: String, val icon: ImageVector? = null, val count: Int? = null, val countTone: BadgeTone = BadgeTone.NEUTRAL)
+// --- Chips -----------------------------------------------------------------
 
-/**
- * `.app-seg`: views that exclude each other (All songs / Broken). One
- * `borderStrong` outline with control corners, the cells touching with a 1dp
- * divider of the same colour, the current one the accent tint with semibold
- * strong accent text. Never an underline, never separate pills. [fill]
- * shares the width equally (the web's `.app-seg-fill`); otherwise it is as
- * wide as its labels and scrolls sideways inside its outline when too wide.
- */
+/** One chip of a [KindChips] row: a view of the same place. */
+data class Kind(val key: String, val label: String, val count: Int? = null)
+
+/** A row that scrolls sideways on one line, fading out at the end that is cut. */
 @Composable
-fun SegmentedControl(
-    segments: List<Segment>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    fill: Boolean = false,
-) {
-    val shape = RoundedCornerShape(Dimens.controlRadius)
+fun ChipRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val scroll = rememberScrollState()
     Row(
-        modifier
-            .let { if (fill) it.fillMaxWidth() else it }
-            .height(IntrinsicSize.Min)
-            .clip(shape)
-            .border(1.dp, Palette.borderStrong, shape)
-            .let { if (fill) it else it.horizontalScroll(rememberScrollState()) },
-    ) {
-        segments.forEachIndexed { i, segment ->
-            if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(Palette.borderStrong))
-            SegmentCell(segment, i == selected, if (fill) Modifier.weight(1f) else Modifier) { onSelect(i) }
+        modifier.fillMaxWidth().fadingEdges(scroll).horizontalScroll(scroll).padding(horizontal = Dimens.inset),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) { content() }
+}
+
+private fun Modifier.fadingEdges(scroll: ScrollState): Modifier =
+    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+        drawContent()
+        val w = 16.dp.toPx()
+        if (scroll.value > 0) {
+            drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, w), size = Size(w, size.height), blendMode = BlendMode.DstIn)
+        }
+        if (scroll.value < scroll.maxValue) {
+            drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - w, size.width),
+                     topLeft = Offset(size.width - w, 0f), size = Size(w, size.height), blendMode = BlendMode.DstIn)
+        }
+    }
+
+/** Kind chips: views of one place, one always chosen (Library's Playlists / Songs / ..., Search's All / Songs / ...). */
+@Composable
+fun KindChips(kinds: List<Kind>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+    ChipRow(modifier) {
+        kinds.forEach { kind ->
+            val active = kind.key == selected
+            val into = remember { BringIntoViewRequester() }
+            LaunchedEffect(active) { if (active) into.bringIntoView() }
+            Chip(
+                fill = if (active) Palette.accentFgStrong else Palette.tonal,
+                pressedFill = if (active) Palette.accentHover else Palette.bg4,
+                outline = null, role = Role.Tab, active = active, tag = "kind:${kind.key}", onClick = { onSelect(kind.key) },
+                modifier = Modifier.bringIntoViewRequester(into),
+            ) {
+                Text(kind.label, style = Type.metaMedium, fontWeight = if (active) FontWeight.SemiBold else null,
+                     color = if (active) Palette.onAccent else Palette.fg, maxLines = 1)
+                if (kind.count != null && kind.count > 0) {
+                    Spacer(Modifier.width(6.dp))
+                    Text("${kind.count}", style = Type.metaMedium, color = if (active) Palette.onAccent else Palette.accentFg, maxLines = 1)
+                }
+            }
         }
     }
 }
 
+/** A chip that narrows a list and combines with others: outlined; on = the accent tint and a check. */
 @Composable
-private fun SegmentCell(segment: Segment, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
+fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit, tag: String, modifier: Modifier = Modifier, count: Int? = null) {
+    Chip(
+        fill = if (selected) Palette.accentSubtle else Color.Transparent,
+        pressedFill = Palette.pressed,
+        outline = if (selected) null else Palette.borderStrong,
+        role = Role.Checkbox, active = selected, tag = tag, onClick = onClick, modifier = modifier,
+    ) {
+        if (selected) {
+            Icon(AppIcons.Check, contentDescription = null, tint = Palette.accentFg, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(label, style = Type.metaMedium, color = if (selected) Palette.accentFg else Palette.fg, maxLines = 1)
+        if (count != null && count > 0) {
+            Spacer(Modifier.width(6.dp))
+            Text("$count", style = Type.metaMedium, color = if (selected) Palette.accentFg else Palette.fg3, maxLines = 1)
+        }
+    }
+}
+
+/** 36dp to look at, 48dp to touch. */
+@Composable
+private fun Chip(
+    fill: Color, pressedFill: Color, outline: Color?, role: Role, active: Boolean, tag: String, onClick: () -> Unit,
+    modifier: Modifier = Modifier, content: @Composable () -> Unit,
+) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    Row(
-        modifier
-            .background(
-                when {
-                    active -> Palette.accentSubtle
-                    pressed -> Palette.pressed
-                    else -> Color.Transparent
-                }
-            )
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .semantics { this.selected = active; role = Role.Tab }
-            .heightIn(min = Dimens.touchTarget)
-            .padding(horizontal = 14.dp, vertical = 6.dp)
-            .testTag(segment.tag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        if (segment.icon != null) {
-            Icon(segment.icon, contentDescription = null, tint = if (active) Palette.accentFgStrong else Palette.fg2,
-                 modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-        }
-        Text(
-            segment.label,
-            color = if (active) Palette.accentFgStrong else Palette.fg2,
-            fontSize = TextSizes.sm,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 2,
-            textAlign = TextAlign.Center,
-        )
-        if (segment.count != null) {
-            Spacer(Modifier.width(6.dp))
-            SubtleBadge("${segment.count}", tone = segment.countTone)
-        }
-    }
-}
-
-/**
- * A chip for a real filter you could combine with others ("Downloaded"):
- * a pill with a strong outline; on = the accent tint, an accent outline and a
- * check. 32dp tall with a 48dp touch target.
- */
-@Composable
-fun FilterChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    tag: String,
-    modifier: Modifier = Modifier,
-    icon: ImageVector? = null,
-) {
-    val shape = CircleShape
     Box(
-        modifier
-            .heightIn(min = Dimens.touchTarget)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-            .semantics { this.selected = selected; role = Role.Checkbox }
+        modifier.heightIn(min = Dimens.touchTarget)
+            .clickable(interaction, indication = null, role = role, onClick = onClick)
+            .semantics { selected = active }
             .testTag(tag),
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier
-                .clip(shape)
-                .background(if (selected) Palette.accentSubtle else Color.Transparent)
-                .border(1.dp, if (selected) Palette.accentBorder else Palette.borderStrong, shape)
-                .heightIn(min = 32.dp)
-                .padding(horizontal = 12.dp),
+            Modifier.clip(PillShape).background(if (pressed) pressedFill else fill)
+                .let { if (outline != null) it.border(1.dp, outline, PillShape) else it }
+                .heightIn(min = 36.dp).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val lead = if (selected) AppIcons.Check else icon
-            if (lead != null) {
-                Icon(lead, contentDescription = null, tint = if (selected) Palette.accentFgStrong else Palette.fg2,
-                     modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+        ) { content() }
+    }
+}
+
+/** One cell of a [SegmentedControl]. */
+data class Segment(val label: String, val tag: String, val icon: ImageVector? = null)
+
+/** Two or three options that must all be visible and equal (Public / Private in a form). The chosen one is a tint. */
+@Composable
+fun SegmentedControl(segments: List<Segment>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().clip(ControlShape).background(Palette.field).border(1.dp, Palette.borderStrong, ControlShape).padding(3.dp)) {
+        segments.forEachIndexed { i, segment ->
+            val active = i == selected
+            Row(
+                Modifier.weight(1f)
+                    .pressable(RoundedCornerShape(6.dp), if (active) Palette.accentSubtle else Color.Transparent, role = Role.RadioButton) { onSelect(i) }
+                    .semantics { this.selected = active }
+                    .heightIn(min = 42.dp).padding(horizontal = 8.dp, vertical = 6.dp).testTag(segment.tag),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+            ) {
+                val tint = if (active) Palette.accentFgStrong else Palette.fg2
+                if (segment.icon != null) {
+                    Icon(segment.icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(segment.label, style = if (active) Type.rowStrong else Type.row, color = tint, maxLines = 1, textAlign = TextAlign.Center)
             }
-            Text(label, color = if (selected) Palette.accentFgStrong else Palette.fg2, fontSize = TextSizes.sm,
-                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
         }
     }
 }
 
-/**
- * `.playlist-avatar.cover-N`: a rounded square of the playlist's initials
- * on its cover colour (the same as on the web), `fg` bold text. Never an image.
- */
+// --- Covers ----------------------------------------------------------------
+
+/** A playlist's cover: its initials on its cover colour, the same as on the web. Never an image. Decorative. */
 @Composable
-fun CoverTile(id: String, name: String?, size: Dp = 48.dp, modifier: Modifier = Modifier) {
-    Box(
-        modifier.size(size).clip(RoundedCornerShape(Dimens.controlRadius)).background(Palette.coverFor(id)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            PlaylistCover.initials(name),
-            color = Palette.fg,
-            fontWeight = FontWeight.Bold,
-            fontSize = (size.value * 0.32f).sp,
-            maxLines = 1,
-            overflow = TextOverflow.Clip,
-        )
+fun CoverTile(id: String, name: String?, size: Dp = 48.dp, modifier: Modifier = Modifier, shape: Shape = coverShape(size)) {
+    Initials(PlaylistCover.initials(name), Palette.coverFor(id), size, shape, modifier)
+}
+
+/** Radius S on a thumb, M on a tile, L on a page's cover. */
+fun coverShape(size: Dp): Shape = RoundedCornerShape(
+    when {
+        size < 56.dp -> Dimens.badgeRadius
+        size < 120.dp -> Dimens.controlRadius
+        else -> Dimens.panelRadius
+    },
+)
+
+@Composable
+fun Initials(text: String, colour: Color, size: Dp, shape: Shape, modifier: Modifier = Modifier) {
+    Box(modifier.size(size).clip(shape).background(colour).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+        // Sized by the cover, not by the font scale: it is a picture.
+        val px = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.34f).toSp() }
+        Text(text, style = Type.heading.copy(fontSize = px, fontWeight = FontWeight.Bold, lineHeight = px * 1.2f), color = Palette.fg,
+             maxLines = 1, overflow = TextOverflow.Clip, softWrap = false)
     }
 }
 
-/** The playing row's equaliser: three bars in the accent text colour, moving while [playing]. */
+// --- Marks -----------------------------------------------------------------
+
+/** Movement is off in the system's settings ("Remove animations"). */
+private fun still(): Boolean = !ValueAnimator.areAnimatorsEnabled()
+
+/** The playing row's equaliser: three bars, moving while [playing]. */
 @Composable
-fun EqualizerIcon(playing: Boolean, modifier: Modifier = Modifier, size: Dp = 14.dp) {
-    val transition = rememberInfiniteTransition(label = "eq")
-    val phases = listOf(0, 180, 360).map { delay ->
-        if (playing) transition.animateFloat(
-            initialValue = 0.3f, targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(520, delayMillis = delay), RepeatMode.Reverse),
-            label = "bar",
-        ).value else 0.55f
-    }
+fun EqualizerIcon(playing: Boolean, modifier: Modifier = Modifier, size: Dp = 14.dp, tint: Color = Palette.accentFg) {
+    val heights: List<State<Float>>? = if (playing && !still()) {
+        val transition = rememberInfiniteTransition(label = "eq")
+        listOf(430, 560, 490).map { ms ->
+            transition.animateFloat(0.25f, 1f, infiniteRepeatable(tween(ms, easing = LinearEasing), RepeatMode.Reverse), label = "bar")
+        }
+    } else null
     Canvas(modifier.size(size).semantics { contentDescription = if (playing) "Playing" else "Paused" }) {
         val gap = this.size.width / 7
         val bar = (this.size.width - gap * 2) / 3
-        phases.forEachIndexed { i, h ->
-            val height = this.size.height * h
-            drawRoundRect(
-                Palette.accentFg,
-                topLeft = Offset(i * (bar + gap), this.size.height - height),
-                size = Size(bar, height),
-                cornerRadius = CornerRadius(bar / 3),
-            )
+        repeat(3) { i ->
+            val h = this.size.height * (heights?.get(i)?.value ?: listOf(0.55f, 0.85f, 0.4f)[i])
+            drawRoundRect(tint, Offset(i * (bar + gap), this.size.height - h), Size(bar, h), CornerRadius(bar / 3))
         }
     }
 }
@@ -237,14 +256,14 @@ sealed interface DownloadMark {
     data object Downloaded : DownloadMark
     /** Downloading; [fraction] null while unknown. */
     data class Progress(val fraction: Float?) : DownloadMark
-    /** Wanted but held back (no Wi-Fi, offline, paused): a faint ring. */
+    /** Wanted but held back (no Wi-Fi, offline, paused). */
     data object Waiting : DownloadMark
 }
 
 /**
- * Spotify's downloaded mark: a small filled circle with a down arrow in the
- * success colour, next to a subtitle; a progress ring while downloading.
- * Decorative next to a text that says the same, so no TalkBack label by default.
+ * The downloaded mark: a small filled circle with a down arrow in the success
+ * colour before a subtitle; a ring while downloading. Decorative next to a
+ * text that says the same, so no TalkBack label by default.
  */
 @Composable
 fun DownloadMarkIcon(mark: DownloadMark, modifier: Modifier = Modifier, size: Dp = 16.dp, label: String? = null) {
@@ -253,53 +272,32 @@ fun DownloadMarkIcon(mark: DownloadMark, modifier: Modifier = Modifier, size: Dp
         DownloadMark.Downloaded ->
             Icon(AppIcons.DownloadedCircle, contentDescription = null, tint = Palette.success,
                  modifier = modifier.size(size).then(described).testTag("downloaded-mark"))
-        is DownloadMark.Progress -> Box(modifier.size(size).then(described).testTag("downloading-mark"), contentAlignment = Alignment.Center) {
-            if (mark.fraction != null) {
-                CircularProgressIndicator(progress = { mark.fraction }, color = Palette.accentFg, trackColor = Palette.bg4,
-                                          strokeWidth = 2.dp, modifier = Modifier.fillMaxSize())
-            } else {
-                CircularProgressIndicator(color = Palette.accentFg, trackColor = Palette.bg4, strokeWidth = 2.dp,
-                                          modifier = Modifier.fillMaxSize())
-            }
-        }
+        is DownloadMark.Progress -> Box(modifier.size(size).then(described).testTag("downloading-mark")) { ProgressRing(mark.fraction) }
         DownloadMark.Waiting ->
-            Icon(AppIcons.DownloadCircleOutline, contentDescription = null, tint = Palette.fg4,
+            Icon(AppIcons.DownloadCircleOutline, contentDescription = null, tint = Palette.fg3,
                  modifier = modifier.size(size).then(described).testTag("waiting-mark"))
     }
 }
 
-/** A muted meta line made of parts with " · " between them, an optional leading mark. */
+/** A thin ring filling up; turning while [fraction] is unknown. */
 @Composable
-fun MetaLine(
-    parts: List<String>,
-    modifier: Modifier = Modifier,
-    color: Color = Palette.fg3,
-    leading: (@Composable RowScope.() -> Unit)? = null,
-) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        if (leading != null) {
-            leading()
-            Spacer(Modifier.width(6.dp))
-        }
-        Text(parts.filter { it.isNotBlank() }.joinToString(" · "), color = color, fontSize = 13.sp, lineHeight = 18.sp,
-             maxLines = 1, overflow = TextOverflow.Ellipsis)
+fun ProgressRing(fraction: Float?, modifier: Modifier = Modifier.fillMaxSize(), stroke: Dp = 2.dp) {
+    if (fraction != null) {
+        CircularProgressIndicator(progress = { fraction }, color = Palette.accentFg, trackColor = Palette.tonalHover, strokeWidth = stroke, gapSize = 0.dp, modifier = modifier)
+    } else {
+        CircularProgressIndicator(color = Palette.accentFg, trackColor = Palette.tonalHover, strokeWidth = stroke, gapSize = 0.dp, modifier = modifier)
     }
 }
 
-/** A column of rows with no outline (the web sidebar's separate rounded rows). */
-@Composable
-fun RowGroup(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Column(modifier.fillMaxWidth().padding(horizontal = Dimens.space3), verticalArrangement = Arrangement.spacedBy(2.dp)) { content() }
-}
+// --- Settings rows ---------------------------------------------------------
 
-/** The app's switch: the accent track when on (dark thumb), the sunken field with a strong edge when off. */
 @Composable
 fun AppSwitch(checked: Boolean, onChange: ((Boolean) -> Unit)?, tag: String, enabled: Boolean = true) {
-    androidx.compose.material3.Switch(
+    Switch(
         checked = checked,
         onCheckedChange = onChange,
         enabled = enabled,
-        colors = androidx.compose.material3.SwitchDefaults.colors(
+        colors = SwitchDefaults.colors(
             checkedThumbColor = Palette.onAccent,
             checkedTrackColor = Palette.accent,
             checkedBorderColor = Palette.accent,
@@ -311,20 +309,18 @@ fun AppSwitch(checked: Boolean, onChange: ((Boolean) -> Unit)?, tag: String, ena
     )
 }
 
-/** A setting: a label and a muted hint, its switch on the right; the whole row toggles it (48dp+). */
+/** A setting: a label and a muted hint, its switch at the end; the whole row toggles it. */
 @Composable
 fun SwitchRow(label: String, hint: String?, checked: Boolean, onChange: (Boolean) -> Unit, tag: String, modifier: Modifier = Modifier) {
     Row(
-        modifier.fillMaxWidth()
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onChange(!checked) }
+        modifier.fillMaxWidth().clickableNoRipple { onChange(!checked) }
             .semantics(mergeDescendants = true) { role = Role.Switch; this.selected = checked }
-            .heightIn(min = Dimens.touchTarget)
-            .padding(vertical = 6.dp),
+            .heightIn(min = Dimens.touchTarget).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(label, color = Palette.fg, fontSize = 15.sp)
-            if (hint != null) Text(hint, color = Palette.fg3, fontSize = 13.sp, lineHeight = 18.sp)
+            Text(label, style = Type.row, color = Palette.fg)
+            if (hint != null) Text(hint, style = Type.meta, color = Palette.fg3)
         }
         AppSwitch(checked, null, tag)
     }

@@ -48,6 +48,8 @@ class SettingsViewModel(
     private val messages: UserMessages,
     private val downloadPrefs: DownloadPrefs,
     private val updates: AppUpdates? = null,
+    /** Signing out forgets what was played and searched on this phone (core/data/RecentsStore). */
+    private val onSignOut: () -> Unit = {},
 ) : ViewModel() {
 
     private val _updateCheck = MutableStateFlow<UpdateCheckUi>(UpdateCheckUi.Idle)
@@ -107,7 +109,10 @@ class SettingsViewModel(
         }
     }
 
-    fun signOut() = auth.signOut()
+    fun signOut() {
+        onSignOut()
+        auth.signOut()
+    }
 
     fun cancelSignIn() = auth.cancel()
 

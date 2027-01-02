@@ -4,6 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.erkantaylan.listenalong.core.data.LibraryLoad
 import com.erkantaylan.listenalong.core.data.LibraryRepository
+import com.erkantaylan.listenalong.core.data.ListPrefs
+import com.erkantaylan.listenalong.core.domain.SortBy
+import com.erkantaylan.listenalong.core.domain.SortKey
 import com.erkantaylan.listenalong.core.data.ReportRepository
 import com.erkantaylan.listenalong.core.data.ServerConfig
 import com.erkantaylan.listenalong.core.download.BulkPlan
@@ -42,6 +45,8 @@ data class LibraryUiState(
     val sort: SortOrder = SortOrder.RECENT,
     /** The "Broken" filter: only songs someone marked as needing replacement. */
     val brokenOnly: Boolean = false,
+    /** The "Downloaded" chip: what is on the phone, searched and sorted here. */
+    val downloadedOnly: Boolean = false,
     val songs: List<Song> = emptyList(),
     val total: Int = 0,
     val loading: Boolean = false,
@@ -59,9 +64,9 @@ data class LibraryUiState(
 }
 
 /**
- * The Library screen: server-side search and sort, fetched a page at a time
+ * Library ▸ Songs: server-side search and sort, fetched a page at a time
  * as you scroll ([LibraryRepository]). Download state comes from [Downloads],
- * shared with On device and the worker. With no connection it shows the
+ * shared with the other lists and the worker. With no connection it shows the
  * downloaded songs instead, and reloads from the server when the connection
  * is back.
  */
@@ -71,9 +76,10 @@ class LibraryViewModel(
     private val library: LibraryRepository,
     private val downloads: Downloads,
     private val reports: ReportRepository,
+    private val prefs: ListPrefs? = null,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(LibraryUiState(signedIn = config.value.signedIn))
+    private val _state = MutableStateFlow(LibraryUiState(signedIn = config.value.signedIn, sort = savedSort()))
     val state: StateFlow<LibraryUiState> = _state.asStateFlow()
 
     val downloadState: StateFlow<DownloadSnapshot> =
@@ -105,9 +111,36 @@ class LibraryViewModel(
         // Offline, the list is the downloads: keep it in step with them.
         library.local
             .drop(1)
-            .filter { _state.value.offline }
+            .filter { _state.value.offline || _state.value.downloadedOnly }
             .onEach { _ -> _state.update { it.copy(songs = library.offline(it.query, it.sort, it.brokenOnly)).withTotal() } }
             .launchIn(viewModelScope)
+    }
+
+    private fun savedSort(): SortOrder = when (prefs?.sort(PREF, listOf(SortKey.DATE_ADDED, SortKey.TITLE, SortKey.ARTIST))?.key) {
+        SortKey.TITLE -> SortOrder.TITLE
+        SortKey.ARTIST -> SortOrder.ARTIST
+        else -> SortOrder.RECENT
+    }
+
+    fun onDownloadedOnlyChange(on: Boolean) {
+        if (on == _state.value.downloadedOnly) return
+        _state.update { it.copy(downloadedOnly = on, songs = emptyList(), total = 0) }
+        reload(initial = true)
+    }
+
+    /**
+     * What the server is asked to sort by: a search in the default order goes by
+     * relevance, which also folds Turkish letters ("sarki" finds "Şarkı"; the
+     * plain sorts do not). The Broken list has no relevance order.
+     */
+    private fun LibraryUiState.serverSort(): SortOrder =
+        if (query.isNotBlank() && sort == SortOrder.RECENT && !brokenOnly) SortOrder.RELEVANCE else sort
+
+    /** The whole result, for Play and Shuffle: the rows on screen are only its first page. Null when they are all there. */
+    fun rest(): (suspend () -> List<Song>)? {
+        val s = _state.value
+        return if (s.offline || s.downloadedOnly || s.songs.size >= s.total) null
+               else { { library.all(s.query, s.serverSort(), s.brokenOnly) } }
     }
 
     private fun LibraryUiState.withTotal() = copy(total = songs.size)
@@ -130,6 +163,7 @@ class LibraryViewModel(
     fun onSortChange(sort: SortOrder) {
         if (sort == _state.value.sort) return
         _state.update { it.copy(sort = sort) }
+        prefs?.setSort(PREF, SortBy(when (sort) { SortOrder.TITLE -> SortKey.TITLE; SortOrder.ARTIST -> SortKey.ARTIST; else -> SortKey.DATE_ADDED }))
         reload(initial = true)
     }
 
@@ -144,12 +178,13 @@ class LibraryViewModel(
         _state.update { it.copy(loadingMore = true) }
         viewModelScope.launch {
             try {
-                val page = library.nextPage(current.query, current.songs.size, current.sort, current.brokenOnly)
+                val page = library.nextPage(current.query, current.songs.size, current.serverSort(), current.brokenOnly)
                 if (gen != generation) return@launch
                 _state.update {
                     it.copy(
                         songs = (it.songs + page.songs).distinctBy { s -> s.id },
-                        total = page.total,
+                        // A relevance search stops at the server's candidates, whatever the total says.
+                        total = if (page.songs.isEmpty()) it.songs.size else page.total,
                         loadingMore = false,
                     )
                 }
@@ -173,7 +208,7 @@ class LibraryViewModel(
         _state.update { it.copy(bulk = BulkUi.Preparing) }
         bulkJob = viewModelScope.launch {
             try {
-                val all = library.all(current.query, current.sort, current.brokenOnly)
+                val all = library.all(current.query, current.serverSort(), current.brokenOnly)
                 val plan = BulkPlan.of(all, downloads.snapshot())
                 _state.update { it.copy(bulk = BulkUi.Ready(plan)) }
             } catch (c: CancellationException) {
@@ -207,11 +242,18 @@ class LibraryViewModel(
             }
             return
         }
+        if (_state.value.downloadedOnly) {
+            _state.update {
+                it.copy(signedIn = true, loading = false, refreshing = false, loadingMore = false, error = null, offline = !network.online.value,
+                        songs = library.offline(it.query, it.sort, it.brokenOnly)).withTotal()
+            }
+            return
+        }
         _state.update {
             it.copy(signedIn = true, loading = initial && it.songs.isEmpty(), refreshing = !initial || it.songs.isNotEmpty(),
                     loadingMore = false, error = null)
         }
-        val (query, sort) = _state.value.let { it.query to it.sort }
+        val (query, sort) = _state.value.let { it.query to it.serverSort() }
         val brokenOnly = _state.value.brokenOnly
         // The broken-song list behind the icons in every tab, refreshed with the library.
         viewModelScope.launch { runCatching { reports.refresh() } }
@@ -237,7 +279,8 @@ class LibraryViewModel(
     }
 
     companion object {
-        const val SEARCH_DEBOUNCE_MS = 350L
+        const val SEARCH_DEBOUNCE_MS = 250L
+        private const val PREF = "songs"
 
         fun describe(t: Throwable): String = when {
             t is ApiException && t.sessionEnded -> "Signed out: sign in again in Settings."

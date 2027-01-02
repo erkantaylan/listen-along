@@ -209,13 +209,6 @@ object TextSizes {
     val row = 15.sp
     val meta = 13.sp
     val small = 12.sp
-
-    // Until every screen uses [Type].
-    val xs = small
-    val sm = meta
-    val md = title
-    val lg = heading
-    val xl = display
 }
 
 private val colors = darkColorScheme(

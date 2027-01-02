@@ -1,135 +1,157 @@
 package com.erkantaylan.listenalong.app
 
-import com.erkantaylan.listenalong.core.designsystem.AppIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.clickable
+import com.erkantaylan.listenalong.core.designsystem.AppIcons
+import com.erkantaylan.listenalong.core.designsystem.CardShape
+import com.erkantaylan.listenalong.core.designsystem.CountBadge
 import com.erkantaylan.listenalong.core.designsystem.Dimens
 import com.erkantaylan.listenalong.core.designsystem.Palette
+import com.erkantaylan.listenalong.core.designsystem.PillShape
 import com.erkantaylan.listenalong.core.designsystem.QuietButton
-import com.erkantaylan.listenalong.core.designsystem.Panel
-import com.erkantaylan.listenalong.core.designsystem.TextSizes
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.semantics.Role
+import com.erkantaylan.listenalong.core.designsystem.Type
 
-/** The bottom tabs and the route each opens (a tab's whole back stack counts as that tab). */
-enum class Tab(val label: String, val icon: ImageVector, val tag: String, val route: Any) {
-    LIBRARY("Library", AppIcons.Library, "tab:library", LibraryRoute),
-    PLAYLISTS("Playlists", AppIcons.QueueMusic, "tab:playlists", PlaylistsGraph),
-    DEVICE("On device", AppIcons.Phone, "tab:device", OnDeviceRoute),
-    SETTINGS("Settings", AppIcons.Tune, "tab:settings", SettingsRoute),
+/** The three tabs. Each keeps its own back stack. */
+enum class Tab(val label: String, val icon: ImageVector, val tag: String) {
+    HOME("Home", AppIcons.Home, "tab:home"),
+    SEARCH("Search", AppIcons.Search, "tab:search"),
+    LIBRARY("Library", AppIcons.Library, "tab:library"),
 }
 
 /**
- * The web's app shell in its phone form: rounded panels floating on the page
- * colour with a gap between them and around the edge (DESIGN.md "App
- * shell"). The page panel holds the screen; under it the player bar (when
- * something is loaded) and the row of places, here the bottom tabs.
+ * The app's frame: the page edge to edge on the page colour, and under it one
+ * opaque block with the mini player (only when something is loaded) and the
+ * tabs. Content never runs under that block; the keyboard covers it.
  */
 @Composable
 fun AppShell(
     selected: Tab,
     onSelect: (Tab) -> Unit,
-    badge: (Tab) -> String? = { null },
-    miniPlayer: (@Composable () -> Unit)? = null,
-    /** A dismissible notice over the page (a newer app version). */
-    notice: (@Composable () -> Unit)? = null,
+    badge: (Tab) -> String?,
+    miniPlayer: (@Composable () -> Unit)?,
+    /** How tall the block at the bottom is, system bar included (the snackbar stands on it). */
+    onBottomHeight: (Dp) -> Unit,
     content: @Composable () -> Unit,
 ) {
-    Column(
-        Modifier.fillMaxSize().background(Palette.page).padding(Dimens.gap),
-        verticalArrangement = Arrangement.spacedBy(Dimens.gap),
-    ) {
-        notice?.invoke()
-        Panel(Modifier.weight(1f).fillMaxWidth()) { content() }
-        miniPlayer?.invoke()
-        Panel(Modifier.fillMaxWidth()) {
-            Row(
-                Modifier.fillMaxWidth().padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Tab.entries.forEach { tab ->
-                    TabButton(tab, tab == selected, badge(tab), Modifier.weight(1f)) { onSelect(tab) }
-                }
+    val density = LocalDensity.current
+    var bottom by remember { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize().background(Palette.page).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+        Box(
+            Modifier.weight(1f).fillMaxWidth().statusBarsPadding()
+                // The block below already holds this much of the keyboard's height away.
+                .consumeWindowInsets(PaddingValues(bottom = with(density) { bottom.toDp() })).imePadding(),
+        ) { content() }
+        Column(
+            Modifier.fillMaxWidth().background(Palette.page).onSizeChanged {
+                bottom = it.height
+                onBottomHeight(with(density) { it.height.toDp() })
+            },
+        ) {
+            if (miniPlayer != null) {
+                Spacer(Modifier.size(4.dp))
+                miniPlayer()
+            }
+            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp)) {
+                Tab.entries.forEach { tab -> TabButton(tab, tab == selected, badge(tab), Modifier.weight(1f)) { onSelect(tab) } }
             }
         }
     }
 }
 
-/**
- * A place in the row (the web's `#app-places`): icon over a label; the place
- * on screen is the accent tint with accent text, never an underline or a bar.
- */
+/** A tab: an icon over its label; the one on screen has the accent tint behind the icon and accent text. */
 @Composable
 private fun TabButton(tab: Tab, active: Boolean, badge: String?, modifier: Modifier, onClick: () -> Unit) {
-    val tint = if (active) Palette.accentFgStrong else Palette.fg3
-    val shape = RoundedCornerShape(Dimens.controlRadius)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val tint = if (active) Palette.accentFg else Palette.fg3
     Column(
-        modifier
-            .testTag(tab.tag)
-            .clip(shape)
-            .background(if (active) Palette.accentSubtle else Palette.surface)
-            .selectable(selected = active, role = Role.Tab, onClick = onClick)
-            .heightIn(min = 56.dp)
-            .padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+        modifier.heightIn(min = 64.dp)
+            .clickable(interaction, indication = null, role = Role.Tab, onClick = onClick)
+            .semantics { this.selected = active; if (badge != null) contentDescription = "${tab.label}, $badge downloading" }
+            .padding(vertical = 6.dp).testTag(tab.tag),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
     ) {
-        Box(contentAlignment = Alignment.TopEnd) {
-            Icon(tab.icon, contentDescription = null, tint = tint, modifier = Modifier.padding(horizontal = 10.dp).size(22.dp))
-            if (badge != null) {
-                Text(
-                    badge, color = Palette.onAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Palette.accent)
-                        .padding(horizontal = 5.dp),
-                )
-            }
+        Box(contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.clip(PillShape).background(if (active) Palette.accentSubtle else if (pressed) Palette.pressed else Color.Transparent)
+                    .padding(horizontal = 18.dp, vertical = 3.dp),
+            ) { Icon(tab.icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp)) }
+            if (badge != null) CountBadge(badge, modifier = Modifier.align(Alignment.TopEnd))
         }
-        Text(tab.label, color = tint, fontSize = TextSizes.xs, maxLines = 1,
-             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
+        Text(tab.label, style = Type.small, color = tint, maxLines = 1)
     }
 }
 
-/**
- * "Version X.Y.Z is available": an info-tinted panel above the page, never a
- * dialog and never forced. Download opens the release in the browser; Later
- * hides that version for a few days.
- */
+/** One short message at a time, bottom centre above the player: `overlay`, an outline, and Undo when there is one. */
 @Composable
-fun UpdateBanner(version: String, onDownload: () -> Unit, onLater: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(Dimens.panelRadius)).background(Palette.infoSubtle)
-            .border(1.dp, Palette.infoBorder, RoundedCornerShape(Dimens.panelRadius))
-            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
-            .testTag("update-banner"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(AppIcons.Download, contentDescription = null, tint = Palette.info, modifier = Modifier.size(20.dp))
-        Text("Version $version is available", color = Palette.fg, fontSize = 14.sp,
-             modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
-        QuietButton("Later", onLater, accent = false, tag = "update-later")
-        QuietButton("Download", onDownload, tag = "update-download")
+fun AppSnackbar(state: SnackbarHostState, modifier: Modifier = Modifier) {
+    SnackbarHost(state, modifier) { data ->
+        Row(
+            Modifier.padding(horizontal = 12.dp).shadow(12.dp, CardShape).clip(CardShape).background(Palette.overlay).border(1.dp, Palette.borderStrong, CardShape)
+                .heightIn(min = 48.dp).padding(start = 16.dp, end = if (data.visuals.actionLabel != null) 6.dp else 16.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite }.testTag("snackbar"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(data.visuals.message, style = Type.meta.copy(fontSize = Type.row.fontSize), color = Palette.fg, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                 modifier = Modifier.weight(1f, fill = data.visuals.actionLabel != null).padding(vertical = 12.dp))
+            data.visuals.actionLabel?.let {
+                Spacer(Modifier.width(8.dp))
+                QuietButton(it, data::performAction, tag = "snackbar-action")
+            }
+        }
     }
 }
+
+/** The space under the last thing on a page. */
+internal val SnackbarGap = Dimens.gap

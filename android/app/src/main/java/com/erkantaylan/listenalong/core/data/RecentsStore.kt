@@ -84,8 +84,11 @@ class RecentsStore(
     fun reload() {
         val next = key()
         if (next == owner) return
+        // The same sign-in, whose account was only just learnt (a session from an older version): what was kept so far is theirs.
+        val carried = _recents.value.takeIf { owner.endsWith("|") && next.startsWith(owner) }
         owner = next
-        _recents.value = read(next)
+        val saved = read(next)
+        _recents.value = if (saved == Recents() && carried != null) carried else saved
     }
 
     @Synchronized
