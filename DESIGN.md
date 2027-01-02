@@ -318,7 +318,7 @@ Rules (pure, tested, the same on both):
 2. When a song ends or Next is pressed, the first hand-added song plays and leaves the list; when none is left the context goes on after the context song that played last.
 3. Repeat one repeats at a song's end; Next still goes to the hand-added song. Repeat all covers the context only.
 4. Starting another playlist, artist or station replaces the context and **keeps** the hand-added songs.
-5. Shuffle is an order, not a dice roll: turning it on shuffles what is left after the current song, turning it off continues from the current song in list order. The queue shows that order.
+5. Shuffle is an order, not a dice roll: turning it on keeps the songs heard from this context behind the current one and shuffles every other song after it, also those before the place it was started at (Android goes by what really sounded: a song jumped over, or skipped because it could not play, is still to come); turning it off continues from the current song in list order. The queue shows that order.
 6. Songs that failed to play (web) or cannot be reached offline (Android) are skipped here too, and greyed.
 7. Previous restarts the song after 3 seconds, else goes to the context song before. It never re-adds a hand-added song.
 8. While a hand-added song plays, the "from" line reads "Queue", and presence sends **no context** (the song may come from a private playlist).

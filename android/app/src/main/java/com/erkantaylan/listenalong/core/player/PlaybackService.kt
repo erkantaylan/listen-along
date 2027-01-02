@@ -64,6 +64,7 @@ class PlaybackService : MediaLibraryService() {
     private var lastItem: QueueRules.Item? = null
     /** The shuffled play order as item ids ([QueueRules.shuffled]); empty while shuffle is off. */
     private var shuffleOrder: List<String> = emptyList()
+    private val heard = Heard()
 
     /** Songs that failed since one last played. */
     private var failedInARow = 0
@@ -124,7 +125,7 @@ class PlaybackService : MediaLibraryService() {
             }
 
             override fun onEvents(changed: Player, what: Player.Events) {
-                if (what.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) {
+                if (what.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_IS_PLAYING_CHANGED)) {
                     tidyQueue(player, shuffleTurned = what.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED))
                 }
             }
@@ -186,6 +187,7 @@ class PlaybackService : MediaLibraryService() {
         }
         var items = List(player.mediaItemCount) { i -> player.getMediaItemAt(i).let { QueueRules.Item(MediaItems.entryId(it), MediaItems.isManual(it)) } }
         val current = items[index]
+        heard.follow(items, shuffleOrder.ifEmpty { items.map { it.id } }, current, player.repeatMode == Player.REPEAT_MODE_ALL, player.isPlaying)
         val before = lastItem
         lastItem = current
         if (before != null && before.manual && before.id != current.id) {
@@ -206,8 +208,8 @@ class PlaybackService : MediaLibraryService() {
             shuffleOrder = emptyList()
             return
         }
-        // Turned on while a list plays: what was played stays, the rest is shuffled. A list started shuffled begins with its song.
-        val soFar = if (shuffleTurned && shuffleOrder.isEmpty()) QueueRules.playedSoFar(items, items.indexOf(current)) else shuffleOrder
+        // Turned on while a list plays: what was heard stays, the rest is shuffled. A list started shuffled begins with its song.
+        val soFar = if (shuffleTurned && shuffleOrder.isEmpty()) heard.upTo(current.id) else shuffleOrder
         val order = QueueRules.shuffled(soFar, items, current.id)
         shuffleOrder = order
         val places = items.withIndex().associate { (i, item) -> item.id to i }

@@ -42,9 +42,7 @@ class QueueRulesTest {
     @Test
     fun `shuffle keeps what was played and shuffles the rest once`() {
         val list = items("abcdefgh")
-        val played = QueueRules.playedSoFar(list, 2)
-        assertEquals(listOf("a", "b", "c"), played)
-        val order = QueueRules.shuffled(played, list, "c", Random(1))
+        val order = QueueRules.shuffled(listOf("a", "b", "c"), list, "c", Random(1))
         assertEquals(listOf("a", "b", "c"), order.take(3))
         assertEquals("abcdefgh".toSet(), order.joinToString("").toSet())
         assertEquals("the same order until something changes", order, QueueRules.shuffled(order, list, order[4], Random(2)))

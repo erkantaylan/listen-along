@@ -14,8 +14,9 @@ import kotlin.random.Random
  * - Hand-added songs that wait stand right after the current one, in the order
  *   they were put in, wherever the listener jumps; one that was played is taken
  *   out. So they always play next, and the context goes on after them.
- * - Shuffle is an order, not a dice roll: what is left after the current song is
- *   shuffled once, and that order is what the queue shows.
+ * - Shuffle is an order, not a dice roll: what was heard ([Heard]) stays behind
+ *   the current song, everything else is shuffled once after it, and that order
+ *   is what the queue shows.
  */
 object QueueRules {
     data class Item(val id: String, val manual: Boolean)
@@ -64,11 +65,42 @@ object QueueRules {
         return head + waiting + tail
     }
 
-    /** Turning shuffle on: what was played stays in list order, the rest is then shuffled by [shuffled]. */
-    fun playedSoFar(items: List<Item>, current: Int): List<String> =
-        items.take(current + 1).filter { !it.manual || it == items.getOrNull(current) }.map { it.id }
-
     /** A new queue from [start]: the hand-added songs that wait are kept, right after its first song. */
     fun <T> keepWaiting(context: List<T>, start: Int, waiting: List<T>): List<T> =
         if (waiting.isEmpty() || context.isEmpty()) context else context.take(start + 1) + waiting + context.drop(start + 1)
+}
+
+/**
+ * The context's songs that were really heard since it was started, in the
+ * order they were: what stays behind when shuffle is turned on. Songs the
+ * listener started past, jumped over or that could not be played are not in
+ * it, so they are still to come. Goes by the items' own ids: a new context has
+ * new ones, which empties it, and a song taken out of the queue leaves it.
+ */
+class Heard {
+    private val ids = LinkedHashSet<String>()
+    /** The context song that played last; a hand-added one does not move it. */
+    private var at: String? = null
+
+    /** The list is [items] now and [current] is on, sounding or not. [order]: the items' ids as they play. */
+    fun follow(items: List<QueueRules.Item>, order: List<String>, current: QueueRules.Item, repeatAll: Boolean, sounding: Boolean) {
+        val context = items.filter { !it.manual }.mapTo(HashSet()) { it.id }
+        ids.retainAll(context)
+        if (current.manual) return
+        if (current.id != at) {
+            val from = order.indexOf(at)
+            val to = order.indexOf(current.id)
+            // Back to the top by repeat all (one step back is Previous): a new round, nothing of it was heard yet.
+            val again = repeatAll && from >= 0 && to < from - 1
+            if (again || (current.id in ids && ids.size == context.size)) ids.clear()
+            at = current.id
+        }
+        if (sounding) {
+            ids.remove(current.id)
+            ids.add(current.id)
+        }
+    }
+
+    /** The start of a shuffled order: what was heard, then [current]. */
+    fun upTo(current: String): List<String> = ids.filter { it != current } + current
 }
