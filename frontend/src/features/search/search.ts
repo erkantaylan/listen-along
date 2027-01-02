@@ -334,7 +334,9 @@ export function openSearchPage(query: string, { from = null }: { from?: string |
   if (!wasOpen) S.kind = 'all';
   if (!wasOpen && from && !from.startsWith('/search')) S.from = from;
   const input = byId<HTMLInputElement>('app-search-input');
-  if (searchQueryOf(input.value) !== query && document.activeElement !== input) input.value = query;
+  // Typing leads the address, never the other way round: only an opening that its
+  // first letters caused finds the field focused and ahead of the query.
+  if (searchQueryOf(input.value) !== query && (wasOpen || document.activeElement !== input)) input.value = query;
   syncKbd();
   syncBar();
   if (!playlistsLoaded()) loadPlaylists();
