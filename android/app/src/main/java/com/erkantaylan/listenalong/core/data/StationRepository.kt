@@ -41,12 +41,16 @@ class StationRepository(
     /** Song id to album key, for the song menu's "Go to album" (a playlist's song does not say its album). */
     @Volatile private var albumOf: Map<String, String> = emptyMap()
 
-    private var fetchedAt = 0L
+    @Volatile private var fetchedAt = 0L
 
     /** The saved copy of the server and account in force (at start, and when they change). Reads a file: off the main thread. */
-    suspend fun loadSaved() = withContext(io) {
+    suspend fun loadSaved() {
         fetchedAt = 0
-        show(Shared(saved.read(key())?.value))
+        withContext(io) {
+            val copy = saved.read(key())?.value
+            // The server's answer can be here before a large file is read: it is the newer one.
+            if (fetchedAt == 0L) show(Shared(copy))
+        }
     }
 
     private fun show(next: Shared<Song>) {

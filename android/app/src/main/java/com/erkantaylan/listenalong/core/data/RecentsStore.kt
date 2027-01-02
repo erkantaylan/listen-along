@@ -90,7 +90,16 @@ class RecentsStore(
         val carried = _recents.value.takeIf { owner.endsWith("|") && next.startsWith(owner) }
         owner = next
         val saved = read(next)
-        _recents.value = if (saved == Recents() && carried != null) carried else saved
+        if (carried == null) {
+            _recents.value = saved
+            return
+        }
+        _recents.value = if (saved == Recents()) carried else saved
+        // Theirs from now on: left where it was, the next account to sign in would be given it too.
+        runCatching {
+            if (carried != Recents()) store(next).write(json.encodeToString(Recents.serializer(), _recents.value))
+            store(next.substringBeforeLast('|') + "|").write("")
+        }
     }
 
     @Synchronized

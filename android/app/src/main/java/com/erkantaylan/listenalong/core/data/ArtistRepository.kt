@@ -1,5 +1,8 @@
 package com.erkantaylan.listenalong.core.data
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import com.erkantaylan.listenalong.core.domain.ArtistRules
 import com.erkantaylan.listenalong.core.model.Artist
 import com.erkantaylan.listenalong.core.model.ArtistSongs
@@ -36,6 +39,8 @@ class ArtistRepository(
     listStore: TextStore,
     private val songsStore: (artistKey: String) -> TextStore,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Where the copies are written: the list is long enough to be felt on the main thread. */
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val saved = SavedCopy(listStore, ListSerializer(Artist.serializer()))
 
@@ -72,8 +77,8 @@ class ArtistRepository(
             val list = client.artists()
             if (owner != key()) return
             fetchedAt = now()
-            saved.write(owner, list, now())
             show(Shared(list))
+            withContext(io) { saved.write(owner, list, now()) }
         } catch (e: IOException) {
             if (owner != key()) return
             val gone = e is ApiException && e.code == 404
@@ -89,7 +94,7 @@ class ArtistRepository(
         val client = api() ?: throw IOException("No server set — see Settings")
         val owner = key()
         return try {
-            Loaded(client.artistSongs(artistKey).also { copy(artistKey).write(owner, it, now()) })
+            Loaded(client.artistSongs(artistKey).also { withContext(io) { copy(artistKey).write(owner, it, now()) } })
         } catch (e: IOException) {
             if (!PlaylistRepository.canFallBack(e)) throw e
             val record = copy(artistKey).read(owner) ?: throw e

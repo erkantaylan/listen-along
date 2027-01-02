@@ -151,6 +151,23 @@ class SavedListsTest {
     }
 
     @Test
+    fun `recents kept before the account was known go to it, and to nobody after it`() {
+        account = "s|"
+        val r = recents()
+        r.played(PlayContext.playlist("mine", "Private"), "s1")
+        account = "s|u1"
+        r.reload()
+        assertEquals("mine", r.recents.value.contexts.single().id)
+        assertEquals("saved under the account at once", 1, recents().recents.value.contexts.size)
+        r.clear()
+        account = "s|"
+        r.reload()
+        account = "s|u2"
+        r.reload()
+        assertEquals(Recents(), r.recents.value)
+    }
+
+    @Test
     fun `junk in a store reads as nothing`() {
         store("recents-$account").write("{nope")
         store("prefs").write("[]")

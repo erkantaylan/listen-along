@@ -63,7 +63,7 @@ class NewScreensViewModelTest {
     private fun store(name: String) = stores.getOrPut(name) { MemoryTextStore() }
     private val playlists = PlaylistRepository({ api }, PlaylistCache(store("list"), { store("songs-$it") }, { stores.remove("songs-$it") }))
     private val library = LibraryRepository({ api }, index.entries, ReportRepository({ api }, MemoryTextStore()))
-    private val artists = ArtistRepository({ api }, { "k" }, store("artists"), { store("artist-$it") })
+    private val artists = ArtistRepository({ api }, { "k" }, store("artists"), { store("artist-$it") }, io = main.dispatcher)
     private val stations = StationRepository({ api }, { "k" }, store("station"), io = main.dispatcher)
     private var clock = 1L
     private val recents = RecentsStore({ "k" }, { store("recents") }, { clock++ })
