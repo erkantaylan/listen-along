@@ -191,7 +191,7 @@ through the same session (see [Android Auto](#android-auto)).
   session (Bearer), only for the configured server. Range requests make seeking
   in a stream cheap.
 - A song that fails (deleted file, 404, connection lost) is skipped and a
-  toast says why. A stream that fails because the server cannot be reached
+  message says why; after 20 failures in a row playback stops. A stream that fails because the server cannot be reached
   (no route, timeout, a dropped connection, a 5xx) also marks the server
   unreachable for a minute, and the player goes on with the next
   **downloaded** song (see Offline).

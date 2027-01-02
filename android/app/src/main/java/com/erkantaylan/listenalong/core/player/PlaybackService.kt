@@ -65,6 +65,9 @@ class PlaybackService : MediaLibraryService() {
     /** The shuffled play order as item ids ([QueueRules.shuffled]); empty while shuffle is off. */
     private var shuffleOrder: List<String> = emptyList()
 
+    /** Songs that failed since one last played. */
+    private var failedInARow = 0
+
     /** The item index before the last transition, to tell "previous" from "next". */
     private var lastIndex = C.INDEX_UNSET
 
@@ -99,6 +102,13 @@ class PlaybackService : MediaLibraryService() {
                 if (stream && PlayQueue.meansUnreachable(error.errorCode, status)) {
                     connectivity.reportServerUnreachable()
                 }
+                // Every song fails (the account may no longer listen): stop asking. Radio's rounds never run out by themselves.
+                if (++failedInARow >= MAX_FAILED_IN_A_ROW) {
+                    failedInARow = 0
+                    Log.w(TAG, "Stopped after $MAX_FAILED_IN_A_ROW songs that could not be played")
+                    player.pause()
+                    return
+                }
                 val target = nextIndex(player, index, forward = true, onlyLocal = !connectivity.online.value)
                 if (target != C.INDEX_UNSET) {
                     player.seekTo(target, 0L)
@@ -124,7 +134,10 @@ class PlaybackService : MediaLibraryService() {
                     // The buffer ran out (or a stream is starting) with no connection: move on now
                     // rather than wait for the read to time out.
                     Player.STATE_BUFFERING -> skipStreamsIfOffline(player, cameFrom = C.INDEX_UNSET)
-                    Player.STATE_READY -> if (!MediaItems.isLocal(player.currentMediaItem)) connectivity.reportServerReachable()
+                    Player.STATE_READY -> {
+                        failedInARow = 0
+                        if (!MediaItems.isLocal(player.currentMediaItem)) connectivity.reportServerReachable()
+                    }
                 }
             }
         })
@@ -295,5 +308,6 @@ class PlaybackService : MediaLibraryService() {
 
     private companion object {
         const val TAG = "PlaybackService"
+        const val MAX_FAILED_IN_A_ROW = 20
     }
 }

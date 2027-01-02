@@ -306,7 +306,11 @@ class PlayerConnection(
     override fun seekTo(positionMs: Long) = withController { it.seekTo(positionMs) }
 
     override fun toggleShuffle() = withController {
-        if (contextOf(it)?.type != ContextType.RADIO) it.shuffleModeEnabled = !it.shuffleModeEnabled
+        if (contextOf(it)?.type != ContextType.RADIO) {
+            // The listener's choice now, not what was set before Radio (a list may have been started from the car since).
+            shuffleBeforeRadio = null
+            it.shuffleModeEnabled = !it.shuffleModeEnabled
+        }
     }
 
     /** Off → all → one → off, like the web's repeat button. */
