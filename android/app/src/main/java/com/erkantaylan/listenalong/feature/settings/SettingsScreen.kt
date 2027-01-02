@@ -102,7 +102,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, actions: AppActions, onBack: ()
                     )
                     idle?.message?.let { Alert(it, if (idle.error) AlertKind.DANGER else AlertKind.INFO, Modifier.padding(top = 10.dp)) }
                     Buttons {
-                        SecondaryButton(if (connection.checking) "Testing…" else "Test connection", viewModel::testConnection, enabled = !connection.checking, tag = "test-connection")
+                        SecondaryButton(if (connection.checking) "Testing…" else "Test connection", viewModel::testConnection, enabled = !connection.checking, outlined = true, tag = "test-connection")
                         DangerButton("Sign out", viewModel::signOut, tag = "sign-out")
                     }
                     connection.lines.forEach { Answer(it.ok, it.text, if (it.ok) "check-ok" else "check-fail") }
@@ -116,7 +116,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, actions: AppActions, onBack: ()
                         when (signIn) {
                             SignInUi.InBrowser -> {
                                 PrimaryButton("Waiting for the browser…", {}, enabled = false, tag = "sign-in")
-                                SecondaryButton("Cancel", viewModel::cancelSignIn, tag = "sign-in-cancel")
+                                SecondaryButton("Cancel", viewModel::cancelSignIn, outlined = true, tag = "sign-in-cancel")
                             }
                             SignInUi.Exchanging -> PrimaryButton("Signing in…", {}, enabled = false, tag = "sign-in")
                             is SignInUi.Idle -> PrimaryButton("Sign in", actions.signIn, tag = "sign-in")
@@ -156,9 +156,9 @@ fun SettingsScreen(viewModel: SettingsViewModel, actions: AppActions, onBack: ()
                 Field("Music access", if (access.granted) "On" else "Off")
                 if (!access.granted) Hint("Needed to recognise songs an earlier install left in the folder.")
                 Buttons {
-                    if (!access.granted) SecondaryButton("Allow music access", access.request, tag = "music-access")
-                    SecondaryButton("Find songs already in the folder", viewModel::findInFolder, tag = "reclaim")
-                    SecondaryButton("Forget files deleted elsewhere", viewModel::forgetDeleted, tag = "reconcile")
+                    if (!access.granted) SecondaryButton("Allow music access", access.request, outlined = true, tag = "music-access")
+                    SecondaryButton("Find songs already in the folder", viewModel::findInFolder, outlined = true, tag = "reclaim")
+                    SecondaryButton("Forget files deleted elsewhere", viewModel::forgetDeleted, outlined = true, tag = "reconcile")
                 }
             }
 
@@ -168,7 +168,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, actions: AppActions, onBack: ()
                     keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done, onSubmit = ::saveServer,
                 )
                 Hint("A sign-in belongs to its server: another address needs signing in again.")
-                Buttons { SecondaryButton("Save", ::saveServer, tag = "save-server", enabled = url.isNotBlank()) }
+                Buttons { SecondaryButton("Save", ::saveServer, outlined = true, tag = "save-server", enabled = url.isNotBlank()) }
                 serverNote?.let { Answer(it.ok, it.text, "server-note") }
             }
 
@@ -177,9 +177,9 @@ fun SettingsScreen(viewModel: SettingsViewModel, actions: AppActions, onBack: ()
                 Buttons {
                     SecondaryButton(
                         if (update == UpdateCheckUi.Checking) "Checking…" else "Check for updates", viewModel::checkForUpdates,
-                        enabled = update != UpdateCheckUi.Checking, tag = "check-updates",
+                        enabled = update != UpdateCheckUi.Checking, outlined = true, tag = "check-updates",
                     )
-                    SecondaryButton(stringResource(R.string.about_source), actions.openSource, icon = AppIcons.GitHub, tag = "open-source")
+                    SecondaryButton(stringResource(R.string.about_source), actions.openSource, icon = AppIcons.GitHub, outlined = true, tag = "open-source")
                 }
                 (update as? UpdateCheckUi.Done)?.result?.let { r ->
                     Text(

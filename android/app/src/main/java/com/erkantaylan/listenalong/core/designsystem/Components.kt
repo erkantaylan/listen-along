@@ -176,7 +176,7 @@ fun PlayButton(
 }
 
 private fun buttonPadding(compact: Boolean) =
-    if (compact) PaddingValues(horizontal = 16.dp, vertical = 4.dp) else PaddingValues(horizontal = 20.dp, vertical = 8.dp)
+    if (compact) PaddingValues(horizontal = 14.dp, vertical = 4.dp) else PaddingValues(horizontal = 20.dp, vertical = 8.dp)
 
 private fun Modifier.buttonSize(compact: Boolean) = heightIn(min = if (compact) 36.dp else 44.dp)
 

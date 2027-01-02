@@ -1,21 +1,19 @@
 package com.erkantaylan.listenalong.feature.search
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.graphics.RectangleShape
+import com.erkantaylan.listenalong.core.designsystem.TileRow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -156,10 +154,10 @@ private fun LazyListScope.start(state: SearchUi, viewModel: SearchViewModel, act
         add(BrowseTile("Recently added", AppIcons.MusicNote, 1, "browse:recent") { actions.openLibrary("songs") })
     }
     items(tiles.chunked(2), key = { it[0].tag }) { pair ->
-        Row(Modifier.fillMaxWidth().padding(horizontal = Dimens.inset, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TileRow {
             pair.forEach { t ->
-                Tile(t.title, t.tag, t.open, Modifier.weight(1f)) {
-                    IconArt(t.icon, Palette.covers[t.cover - 1], size = 56.dp, shape = RoundedCornerShape(topStart = Dimens.controlRadius, bottomStart = Dimens.controlRadius))
+                Tile(t.title, Palette.covers[t.cover - 1], t.tag, t.open, Modifier.weight(1f).fillMaxHeight()) {
+                    IconArt(t.icon, Palette.covers[t.cover - 1], size = 56.dp, shape = RectangleShape)
                 }
             }
             if (pair.size == 1) Box(Modifier.weight(1f))

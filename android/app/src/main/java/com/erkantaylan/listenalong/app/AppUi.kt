@@ -319,7 +319,7 @@ fun AppUi(
                         else -> toTop.getValue(to).tryEmit(Unit)
                     }
                 },
-                badge = { if (it == Tab.LIBRARY && pending > 0) "$pending" else null },
+                badge = { if (it == Tab.LIBRARY && pending > 0) (if (pending > 99) "99+" else "$pending") else null },
                 miniPlayer = if (!nowPlaying.isEmpty) {
                     {
                         MiniPlayer(nowPlaying, container.player, onOpen = { showPlayer = true },

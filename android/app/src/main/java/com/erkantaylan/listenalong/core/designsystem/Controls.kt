@@ -39,13 +39,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -110,12 +116,15 @@ fun KindChips(kinds: List<Kind>, selected: String, onSelect: (String) -> Unit, m
         kinds.forEach { kind ->
             val active = kind.key == selected
             val into = remember { BringIntoViewRequester() }
-            LaunchedEffect(active) { if (active) into.bringIntoView() }
+            var size by remember { mutableStateOf(IntSize.Zero) }
+            val beyond = with(LocalDensity.current) { 32.dp.toPx() }
+            // Past the fade at the row's end, with the edge of the next chip in sight.
+            LaunchedEffect(active, size) { if (active && size != IntSize.Zero) into.bringIntoView(Rect(-beyond, 0f, size.width + beyond, size.height.toFloat())) }
             Chip(
                 fill = if (active) Palette.accentFgStrong else Palette.tonal,
                 pressedFill = if (active) Palette.accentHover else Palette.bg4,
                 outline = null, role = Role.Tab, active = active, tag = "kind:${kind.key}", onClick = { onSelect(kind.key) },
-                modifier = Modifier.bringIntoViewRequester(into),
+                modifier = Modifier.bringIntoViewRequester(into).onSizeChanged { size = it },
             ) {
                 Text(kind.label, style = Type.metaMedium, fontWeight = if (active) FontWeight.SemiBold else null,
                      color = if (active) Palette.onAccent else Palette.fg, maxLines = 1)
@@ -221,7 +230,7 @@ fun coverShape(size: Dp): Shape = RoundedCornerShape(
 fun Initials(text: String, colour: Color, size: Dp, shape: Shape, modifier: Modifier = Modifier) {
     Box(modifier.size(size).clip(shape).background(colour).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         // Sized by the cover, not by the font scale: it is a picture.
-        val px = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.34f).toSp() }
+        val px = with(LocalDensity.current) { (size * 0.34f).toSp() }
         Text(text, style = Type.heading.copy(fontSize = px, fontWeight = FontWeight.Bold, lineHeight = px * 1.2f), color = Palette.fg,
              maxLines = 1, overflow = TextOverflow.Clip, softWrap = false)
     }

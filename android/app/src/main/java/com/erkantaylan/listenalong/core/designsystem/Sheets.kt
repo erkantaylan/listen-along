@@ -160,7 +160,7 @@ fun SheetItem(
             .pressable(fill = if (chosen) Palette.accentSubtle else Color.Transparent,
                        pressedFill = Palette.overlayHover, enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { if (chosen) selected = true }
-            .heightIn(min = Dimens.touchTarget).padding(horizontal = 12.dp, vertical = 8.dp).testTag(tag),
+            .heightIn(min = Dimens.touchTarget).padding(horizontal = 8.dp, vertical = 8.dp).testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
@@ -221,7 +221,7 @@ fun DialogConfirm(text: String, onClick: () -> Unit, enabled: Boolean = true, de
 
 @Composable
 fun DialogDismiss(onClick: () -> Unit, text: String = "Cancel", tag: String = "dialog:dismiss") {
-    SecondaryButton(text, onClick, tag = tag, compact = true)
+    SecondaryButton(text, onClick, tag = tag, compact = true, outlined = true)
 }
 
 @Composable

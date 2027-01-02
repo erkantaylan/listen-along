@@ -4,6 +4,8 @@ import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -93,10 +95,15 @@ fun MediaCard(
     }
 }
 
-/** A tile of Home's top grid and of Search's Browse: a 56dp cover flush left and a name on up to two lines. */
+/**
+ * A tile of Home's top grid and of Search's Browse: a 56dp cover flush left
+ * and a name on up to two lines. [colour] is the cover's: with large text the
+ * tile grows and the cover with it.
+ */
 @Composable
 fun Tile(
     title: String,
+    colour: androidx.compose.ui.graphics.Color,
     tag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -107,10 +114,10 @@ fun Tile(
 ) {
     Row(
         modifier.pressable(ControlShape, if (current) Palette.accentSubtle else Palette.raised, onLongClick = onLongClick, onClick = onClick)
-            .heightIn(min = 56.dp).testTag(tag),
+            .height(IntrinsicSize.Min).heightIn(min = 56.dp).testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        cover()
+        Box(Modifier.fillMaxHeight().width(56.dp).background(colour), contentAlignment = Alignment.Center) { cover() }
         Text(title, style = Type.rowStrong.copy(fontSize = TextSizes.meta, lineHeight = androidx.compose.ui.unit.TextUnit(1.3f, androidx.compose.ui.unit.TextUnitType.Em)),
              color = if (current) Palette.accentFgStrong else Palette.fg, maxLines = 2, overflow = TextOverflow.Ellipsis,
              modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 6.dp))
@@ -132,6 +139,12 @@ fun rememberSlow(loading: Boolean): Boolean {
         }
     }
     return loading && slow
+}
+
+/** A row of two tiles, as tall as the taller one. */
+@Composable
+fun TileRow(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = Dimens.inset, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }
 
 @Composable

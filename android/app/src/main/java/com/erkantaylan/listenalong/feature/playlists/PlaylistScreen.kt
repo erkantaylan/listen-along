@@ -219,6 +219,7 @@ private fun PlaylistPage(
                 }
                 item(key = "notices", contentType = "notices") {
                     if (state.fromCache) OfflineLine("Offline. Saved ${ago(state.savedAt)}; changes need a connection.")
+                    else if (!online) OfflineLine("Offline. Changes need a connection.")
                     state.error?.let { LoadError("This playlist could not be loaded: $it", { viewModel.refresh() }) }
                 }
                 when {

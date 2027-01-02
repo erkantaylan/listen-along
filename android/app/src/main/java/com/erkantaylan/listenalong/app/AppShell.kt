@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -127,7 +128,7 @@ private fun TabButton(tab: Tab, active: Boolean, badge: String?, modifier: Modif
                 Modifier.clip(PillShape).background(if (active) Palette.accentSubtle else if (pressed) Palette.pressed else Color.Transparent)
                     .padding(horizontal = 18.dp, vertical = 3.dp),
             ) { Icon(tab.icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp)) }
-            if (badge != null) CountBadge(badge, modifier = Modifier.align(Alignment.TopEnd))
+            if (badge != null) CountBadge(badge, modifier = Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-3).dp))
         }
         Text(tab.label, style = Type.small, color = tint, maxLines = 1)
     }

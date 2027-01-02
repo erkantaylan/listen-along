@@ -43,7 +43,9 @@ import com.erkantaylan.listenalong.core.designsystem.SkeletonRows
 import com.erkantaylan.listenalong.core.designsystem.SortChoice
 import com.erkantaylan.listenalong.core.designsystem.SortState
 import com.erkantaylan.listenalong.core.designsystem.rememberListSearch
+import com.erkantaylan.listenalong.core.download.DownloadState
 import com.erkantaylan.listenalong.core.download.formatMb
+import com.erkantaylan.listenalong.core.ui.LocalOnline
 import com.erkantaylan.listenalong.core.model.PlayContext
 import com.erkantaylan.listenalong.core.model.SortOrder
 import com.erkantaylan.listenalong.core.ui.AppActions
@@ -63,6 +65,7 @@ fun LibrarySongs(viewModel: LibraryViewModel, actions: AppActions) {
     val downloads by viewModel.downloadState.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
     val now = LocalPlaying.current
+    val online = LocalOnline.current
     ScrollToTop(list)
     val search = rememberListSearch(state.query, viewModel::onQueryChange)
     var menu by remember { mutableStateOf(false) }
@@ -126,7 +129,7 @@ fun LibrarySongs(viewModel: LibraryViewModel, actions: AppActions) {
             }
             item(key = "notices", contentType = "notices") {
                 MusicAccessPrompt(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                if (state.offline) OfflineLine("Offline. Showing what is on this phone.")
+                if (state.offline || !online) OfflineLine("Offline. Showing what is on this phone.")
             }
             when {
                 state.loading -> item(key = "loading") { SkeletonRows(10) }
@@ -143,9 +146,13 @@ fun LibrarySongs(viewModel: LibraryViewModel, actions: AppActions) {
                 }
                 else -> {
                     items(shown, key = { it.id }, contentType = { "song" }) { song ->
+                        val status = downloads.stateOf(song.id)
+                        val playable = online || status is DownloadState.Done
                         SongRow(
-                            tag = "song:${song.id}", song = song, download = downloads.stateOf(song.id),
-                            onClick = { actions.play(shown, shown.indexOfFirst { it.id == song.id }.coerceAtLeast(0), context, false, viewModel.rest()) },
+                            tag = "song:${song.id}", song = song, download = status, unavailable = if (playable) null else "not on this device",
+                            onClick = if (playable) {
+                                { actions.play(shown, shown.indexOfFirst { it.id == song.id }.coerceAtLeast(0), context, false, viewModel.rest()) }
+                            } else null,
                             onMenu = { actions.songMenu(SongMenu(song)) },
                             onCancelDownload = { viewModel.cancel(song) },
                             detail = if (state.brokenOnly) reports[song.id]?.let { ReportReasons.lines(it).joinToString("\n") } else null,

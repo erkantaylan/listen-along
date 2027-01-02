@@ -71,7 +71,7 @@ fun StopDownloadDialog(name: String, unavailable: Boolean, onDismiss: () -> Unit
         "Stop downloading “$name”?", onDismiss,
         buttons = {
             com.erkantaylan.listenalong.core.designsystem.DialogDismiss(onDismiss)
-            com.erkantaylan.listenalong.core.designsystem.SecondaryButton("Keep songs", { onStop(false) }, tag = "stop-keep", compact = true)
+            com.erkantaylan.listenalong.core.designsystem.SecondaryButton("Keep songs", { onStop(false) }, tag = "stop-keep", compact = true, outlined = true)
             com.erkantaylan.listenalong.core.designsystem.DangerButton("Remove", { onStop(true) }, tag = "stop-remove", compact = true, solid = true)
         },
     ) {

@@ -14,7 +14,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.graphics.RectangleShape
+import com.erkantaylan.listenalong.core.designsystem.TileRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -86,18 +88,17 @@ fun HomeScreen(viewModel: HomeViewModel, actions: AppActions, signInNote: String
                 val columns = 2
                 val tiles: List<Playlist?> = if (state.radio) state.tiles + null else state.tiles
                 if (!state.loading) itemsIndexed(tiles.chunked(columns), key = { i, _ -> "tiles-$i" }, contentType = { _, _ -> "tiles" }) { _, row ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = Dimens.inset, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val left = RoundedCornerShape(topStart = Dimens.controlRadius, bottomStart = Dimens.controlRadius)
+                    TileRow {
                         row.forEach { playlist ->
                             if (playlist == null) {
-                                Tile("Radio", "tile:radio", actions.openRadio, Modifier.weight(1f), current = now.contextKey == PlayContext.Radio.key, playing = now.playing) {
-                                    IconArt(AppIcons.Radio, Palette.cover5, size = 56.dp, shape = left)
+                                Tile("Radio", Palette.cover5, "tile:radio", actions.openRadio, Modifier.weight(1f).fillMaxHeight(), current = now.contextKey == PlayContext.Radio.key, playing = now.playing) {
+                                    IconArt(AppIcons.Radio, Palette.cover5, size = 56.dp, shape = RectangleShape)
                                 }
                             } else {
-                                Tile(playlist.displayName, "tile:${playlist.id}", { actions.openPlaylist(playlist.id) }, Modifier.weight(1f),
+                                Tile(playlist.displayName, Palette.coverFor(playlist.id), "tile:${playlist.id}", { actions.openPlaylist(playlist.id) }, Modifier.weight(1f).fillMaxHeight(),
                                      onLongClick = { actions.playlistMenu(playlist) },
                                      current = now.contextKey == PlayContext.playlist(playlist.id, "").key, playing = now.playing) {
-                                    CoverTile(playlist.id, playlist.displayName, size = 56.dp, shape = left)
+                                    CoverTile(playlist.id, playlist.displayName, size = 56.dp, shape = RectangleShape)
                                 }
                             }
                         }

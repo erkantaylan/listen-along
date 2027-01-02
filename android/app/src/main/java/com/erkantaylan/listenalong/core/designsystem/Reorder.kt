@@ -1,6 +1,9 @@
 package com.erkantaylan.listenalong.core.designsystem
 
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
@@ -130,14 +133,24 @@ fun rememberReorderState(
     return state
 }
 
-/** On a drag handle: dragging starts at once. */
+/**
+ * On a drag handle: the row lifts as soon as it is touched. The touch is taken
+ * here, so the row's own tap and long-press (its menu) never see it.
+ */
 fun Modifier.dragHandle(state: ReorderState, key: String): Modifier = pointerInput(state, key) {
-    detectDragGestures(
-        onDragStart = { state.start(key) },
-        onDragEnd = { state.end() },
-        onDragCancel = { state.end() },
-        onDrag = { change, amount -> change.consume(); state.drag(amount.y) },
-    )
+    awaitEachGesture {
+        val down = awaitFirstDown()
+        down.consume()
+        state.start(key)
+        try {
+            drag(down.id) { change ->
+                state.drag(change.positionChange().y)
+                change.consume()
+            }
+        } finally {
+            state.end()
+        }
+    }
 }
 
 /** On a whole row: long-press, then drag. */
