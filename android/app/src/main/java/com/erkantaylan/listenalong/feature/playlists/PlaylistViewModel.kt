@@ -119,7 +119,9 @@ class PlaylistViewModel(
         // Songs added to it from elsewhere (Add songs, Add to playlist).
         repo.changed.filter { it == playlistId }.onEach {
             val cached = repo.cachedSongs(playlistId)
-            if (cached != null && !_state.value.editing && editsInFlight == 0) apply(Loaded(cached))
+            if (cached != null && !_state.value.editing && editsInFlight == 0) show(Loaded(cached))
+            // The saved copy may be older than the change (its re-read can fail): the sync asks the server itself.
+            if (playlistDownloads.isDownloaded(playlistId)) viewModelScope.launch { runCatching { playlistDownloads.sync() } }
         }.launchIn(viewModelScope)
     }
 
@@ -205,16 +207,21 @@ class PlaylistViewModel(
         viewModelScope.launch { runCatching { playlistDownloads.sync() } }
     }
 
-    private fun apply(loaded: Loaded<PlaylistSongs>) {
+    private fun show(loaded: Loaded<PlaylistSongs>) {
         _state.update {
             it.copy(
                 playlist = loaded.value.playlist ?: it.playlist,
-                entries = loaded.value.songs,
+                // A removal waiting for its Undo is not on the server yet: it stays out of the list.
+                entries = loaded.value.songs.filter { e -> e.entryId != it.pending?.entry?.entryId },
                 loading = false, refreshing = false,
                 fromCache = loaded.fromCache, savedAt = loaded.savedAt,
                 error = null,
             )
         }
+    }
+
+    private fun apply(loaded: Loaded<PlaylistSongs>) {
+        show(loaded)
         // A downloaded playlist follows what was just loaded: songs added since download now.
         if (!loaded.fromCache && playlistDownloads.isDownloaded(playlistId)) {
             viewModelScope.launch { runCatching { playlistDownloads.sync(mapOf(playlistId to loaded.value)) } }

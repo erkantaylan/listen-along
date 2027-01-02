@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -117,6 +118,9 @@ fun PlaylistScreen(
         if (offerUndo("Removed “${pending.entry.cleanTitle.ifBlank { "song" }}”")) viewModel.undoRemove()
         else viewModel.commitPendingRemoval(pending.entry.entryId)
     }
+
+    // Leaving the page (another tab, a page over it) takes the Undo away with it: the removal is sent now.
+    DisposableEffect(viewModel) { onDispose { viewModel.commitPendingRemoval() } }
 
     if (state.editing) EditPlaylist(state, viewModel)
     else PlaylistPage(state, viewModel, online, canEdit, actions, menu, onAddSongs, onBack)

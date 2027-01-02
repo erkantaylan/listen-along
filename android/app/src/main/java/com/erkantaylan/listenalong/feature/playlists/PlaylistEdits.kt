@@ -43,6 +43,8 @@ data class PlaylistEdits(
     /** Puts the pending removal back at its old place. */
     fun undo(): PlaylistEdits {
         val p = pending ?: return this
+        // Back already (the list was loaded again meanwhile): twice would be two rows with one key.
+        if (entries.any { it.entryId == p.entry.entryId }) return copy(pending = null)
         val list = entries.toMutableList()
         list.add(p.index.coerceIn(0, list.size), p.entry)
         return copy(entries = list, pending = null)
