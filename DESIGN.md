@@ -1018,6 +1018,7 @@ Every page works from 320px wide without sideways page scroll. Check 320, 390, 7
 - **Three tabs**: **Home**, **Search**, **Library**. 64dp, icon over a 12sp label; the current one has an `accentSubtle` pill behind the icon and `accentFg` icon and label. Drawn by hand, no `NavigationBar`. Each tab keeps its back stack; tapping the current tab goes to its root, again scrolls to the top; on Search it focuses the field. Back from any tab's root returns to Home, then leaves.
 - **Library** is the old Library, Playlists and On device in one place: kind chips **Playlists, Songs, Artists, Albums, Downloads**. The last chosen is remembered. The download queue's count is on the Downloads chip and the Library tab.
 - **Settings** is the gear at the end of Home's and Library's title row. Signed out, Home shows the sign-in page; Library ▸ Downloads still works.
+- **On its side** (under 480dp high, 600dp or wider) bars share a line so that lists keep three rows or more: the tabs stand next to the mini player as icons, and Library's buttons next to its kind chips, without the title.
 - The update notice is a dismissible card at the top of Home only, `together` tint and outline.
 - The app is English only, as today. Labels match the web's English ones.
 
@@ -1030,7 +1031,7 @@ Everything the app calls exists on the production server today and answers the a
 - **Library ▸ Playlists**: title row with +, kind chips, filter chips, list tools, rows (48dp cover, name, "by you · 320 songs", downloaded mark, pin). Pinned first. **Pin** is NEW on Android: `pinnedByMe`, `PUT|DELETE /api/playlists/:id/pin`.
 - **Library ▸ Songs**: a search in the default order asks for `sort=relevance` and the sort reads "Best match", because the plain sorts do not fold Turkish letters. Count, Play and Shuffle at the end of the tools row, filter chips Downloaded and Broken. **Play and Shuffle take the whole result** (`listAll`), not the 100 loaded rows as today; playback starts at once from what is loaded. "Download all" is in the page's ⋮.
 - **Library ▸ Artists / Albums** and their pages (**NEW**): 5.2, 5.3, 9.7. An artist page's ⋮ has Download all.
-- **Radio** (**NEW**): from Home's tile; the page and its rules are the web's (9.3). `RadioOrder` ports `radio-order.ts`. The next round is added when the last song starts.
+- **Radio** (**NEW**): from Home's tile; the page and its rules are the web's (9.3). `RadioOrder` ports `radio-order.ts`. The next round is added when the last song starts. Shuffle reorders what plays, or starts Radio when nothing from it is loaded.
 - **Playlist**: header (5.2); action row Play, Shuffle, **Download** (an icon toggle with the states below), **Add songs**, ⋮ with Edit; the status line under the facts. List tools. Edit mode as today: handle, remove with Undo, Done; custom order, no search.
 - **Add songs** (**NEW**; editors): a page over the playlist (the mini player and tabs stay), search field, then Recently played and Recently added until you type. A row has a + that becomes a check. Data: `GET /api/library`, `POST /api/playlists/:id/songs`; `already_in_playlist` in the answer shows "Already in this playlist".
 - **Add to playlist**: a bottom sheet instead of the dialog, with search (**NEW**), New playlist first, covers of initials; only `editable` ones. Adding says where, with Undo.

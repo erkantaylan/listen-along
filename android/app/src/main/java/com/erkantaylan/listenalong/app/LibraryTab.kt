@@ -1,5 +1,11 @@
 package com.erkantaylan.listenalong.app
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Row
+import com.erkantaylan.listenalong.core.designsystem.shortAndWide
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,13 +67,22 @@ fun LibraryTab(
     var creating by remember { mutableStateOf(false) }
     val places = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize()) {
-        RootHeader("Library") {
+        val buttons: @Composable RowScope.() -> Unit = {
             if (chosen == LibraryKinds.PLAYLISTS && signedIn) {
-                IconAction(AppIcons.Add, "New playlist", tag = "new-playlist", enabled = online, iconSize = 28.dp()) { creating = true }
+                IconAction(AppIcons.Add, "New playlist", tag = "new-playlist", enabled = online, iconSize = 28.dp) { creating = true }
             }
             IconAction(AppIcons.Settings, "Settings", tag = "settings", onClick = actions.openSettings)
         }
-        KindChips(kinds, chosen, onKind)
+        if (shortAndWide()) {
+            // No room for a title over its chips: they name the place well enough.
+            Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                KindChips(kinds, chosen, onKind, Modifier.weight(1f))
+                buttons()
+            }
+        } else {
+            RootHeader("Library", actions = buttons)
+            KindChips(kinds, chosen, onKind)
+        }
         Box(Modifier.fillMaxSize()) {
             // Each kind keeps its place in its list while another is looked at.
             places.SaveableStateProvider(chosen) {
@@ -83,5 +98,3 @@ fun LibraryTab(
         }
     }
 }
-
-private fun Int.dp() = androidx.compose.ui.unit.Dp(this.toFloat())

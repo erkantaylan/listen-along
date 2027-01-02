@@ -1,5 +1,6 @@
 package com.erkantaylan.listenalong.core.designsystem
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -35,6 +36,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+/** A phone on its side: little height, width to spare. Bars that stand over each other share a line then. */
+@Composable
+fun shortAndWide(): Boolean = LocalConfiguration.current.let { it.screenHeightDp < 480 && it.screenWidthDp >= 600 }
 
 /** The title row of a tab's root (Home, Library): the name in Display, actions at the end. */
 @Composable

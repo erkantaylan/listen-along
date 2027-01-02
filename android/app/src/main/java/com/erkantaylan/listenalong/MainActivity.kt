@@ -104,7 +104,8 @@ class MainActivity : ComponentActivity(), PlatformActions {
             applyDebugOverride(intent)
             handleSignInRedirect(intent)
         }
-        openPlayerRequest = intent?.getBooleanExtra(AppEntry.EXTRA_OPEN_PLAYER, false) == true
+        // Once as well: turning the phone must not open a player that was closed.
+        openPlayerRequest = savedInstanceState == null && intent?.getBooleanExtra(AppEntry.EXTRA_OPEN_PLAYER, false) == true
         musicAccess = container.sink.canSeeAllFiles
         musicPromptDismissed = container.musicAccessPrefs.getBoolean(PREF_PROMPT_DISMISSED, false)
 

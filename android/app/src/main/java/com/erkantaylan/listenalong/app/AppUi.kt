@@ -1,5 +1,9 @@
 package com.erkantaylan.listenalong.app
 
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.navigation.NavDestination.Companion.hasRoute
+import kotlinx.coroutines.flow.first
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -170,10 +174,14 @@ fun AppUi(
 
     LaunchedEffect(openPlayerRequest) {
         if (openPlayerRequest) {
-            if (!container.player.state.value.isEmpty) showPlayer = true
+            // The app may only just be connecting to the service that plays.
+            if (withTimeoutOrNull(3000L) { container.player.state.first { !it.isEmpty } } != null) showPlayer = true
             onOpenPlayerHandled()
         }
     }
+    // Opened over a search that is being typed (the notification does that): the keyboard would cover it.
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(showPlayer) { if (showPlayer) focusManager.clearFocus() }
     LaunchedEffect(Unit) { container.messages.notices.collectLatest { if (snackbar.showOne(it.text, it.action)) it.onAction() } }
     LaunchedEffect(Unit) { container.player.errors.collect { container.messages.say(it) } }
     LaunchedEffect(Unit) {
@@ -181,12 +189,21 @@ fun AppUi(
             when (event) {
                 is AuthEvent.SignedIn -> {
                     tab = Tab.HOME
-                    navs.getValue(Tab.HOME).toRoot()
+                    navs.values.forEach { it.toRoot() }
                     container.messages.say(event.name?.let { "Signed in as $it" } ?: "Signed in")
                 }
                 AuthEvent.SessionEnded -> container.messages.say("Your session ended. Sign in again on Home.")
             }
         }
+    }
+    // Signed out, or another server: pages opened as someone else close (Settings stays, where that was done).
+    var pagesOf by rememberSaveable { mutableStateOf(container.owner()) }
+    LaunchedEffect(config) {
+        val now = container.owner()
+        // "server|" first and then "server|id" is the same person, whose account was only just learnt.
+        val same = now == pagesOf || (pagesOf.endsWith("|") && now.startsWith(pagesOf))
+        pagesOf = now
+        if (!same) navs.forEach { (of, n) -> if (of != currentTab || n.currentBackStackEntry?.destination?.hasRoute<SettingsRoute>() != true) n.toRoot() }
     }
     LaunchedEffect(Unit) {
         playlistActions.deleted.collect { id ->
@@ -328,6 +345,7 @@ fun AppUi(
                     }
                 } else null,
                 onBottomHeight = { bottomHeight = it },
+                covered = showPlayer && !nowPlaying.isEmpty,
             ) {
                 val places = rememberSaveableStateHolder()
                 places.SaveableStateProvider(tab.name) {
@@ -377,14 +395,17 @@ fun AppUi(
             ) {
                 BackHandler { showPlayer = false }
                 val named = remember(nowPlaying.artist, artists) { ArtistRules.named(nowPlaying.artist, container.artists.byName) }
-                FullPlayer(
-                    nowPlaying, container.player,
-                    PlayerLinks(
-                        download = nowPlaying.songId?.let(downloads::stateOf) ?: DownloadState.Absent, artists = named,
-                        openContext = nowPlaying.context?.let { c -> contextRoute(c)?.let { { _ -> open(it) } } ?: libraryKind(c)?.let { { _ -> openLibrary(it) } } },
-                    ),
-                    actions, onQueue = { showQueue = true }, onClose = { showPlayer = false },
-                )
+                // Under the queue, TalkBack does not find the player either.
+                Box(if (showQueue) Modifier.clearAndSetSemantics {} else Modifier) {
+                    FullPlayer(
+                        nowPlaying, container.player,
+                        PlayerLinks(
+                            download = nowPlaying.songId?.let(downloads::stateOf) ?: DownloadState.Absent, artists = named,
+                            openContext = nowPlaying.context?.let { c -> contextRoute(c)?.let { { _ -> open(it) } } ?: libraryKind(c)?.let { { _ -> openLibrary(it) } } },
+                        ),
+                        actions, onQueue = { showQueue = true }, onClose = { showPlayer = false },
+                    )
+                }
             }
             AnimatedVisibility(
                 visible = showPlayer && showQueue && !nowPlaying.isEmpty,

@@ -1,5 +1,7 @@
 package com.erkantaylan.listenalong.app
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.erkantaylan.listenalong.core.designsystem.shortAndWide
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -84,11 +86,16 @@ fun AppShell(
     miniPlayer: (@Composable () -> Unit)?,
     /** How tall the block at the bottom is, system bar included (the snackbar stands on it). */
     onBottomHeight: (Dp) -> Unit,
+    /** Under the full player: nothing here can be reached, by TalkBack neither. */
+    covered: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
     var bottom by remember { mutableIntStateOf(0) }
-    Column(Modifier.fillMaxSize().background(Palette.page).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+    Column(
+        Modifier.fillMaxSize().let { if (covered) it.clearAndSetSemantics {} else it }.background(Palette.page)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+    ) {
         Box(
             Modifier.weight(1f).fillMaxWidth().statusBarsPadding()
                 // The block below already holds this much of the keyboard's height away.
@@ -100,12 +107,20 @@ fun AppShell(
                 onBottomHeight(with(density) { it.height.toDp() })
             },
         ) {
-            if (miniPlayer != null) {
-                Spacer(Modifier.size(4.dp))
-                miniPlayer()
-            }
-            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp)) {
-                Tab.entries.forEach { tab -> TabButton(tab, tab == selected, badge(tab), Modifier.weight(1f)) { onSelect(tab) } }
+            if (miniPlayer != null && shortAndWide()) {
+                // On its side the tabs stand next to the mini player, as icons: the list gets their height.
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { miniPlayer() }
+                    Tab.entries.forEach { tab -> TabButton(tab, tab == selected, badge(tab), Modifier.width(72.dp), iconOnly = true) { onSelect(tab) } }
+                }
+            } else {
+                if (miniPlayer != null) {
+                    Spacer(Modifier.size(4.dp))
+                    miniPlayer()
+                }
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp)) {
+                    Tab.entries.forEach { tab -> TabButton(tab, tab == selected, badge(tab), Modifier.weight(1f)) { onSelect(tab) } }
+                }
             }
         }
     }
@@ -113,7 +128,7 @@ fun AppShell(
 
 /** A tab: an icon over its label; the one on screen has the accent tint behind the icon and accent text. */
 @Composable
-private fun TabButton(tab: Tab, active: Boolean, badge: String?, modifier: Modifier, onClick: () -> Unit) {
+private fun TabButton(tab: Tab, active: Boolean, badge: String?, modifier: Modifier, iconOnly: Boolean = false, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val tint = if (active) Palette.accentFg else Palette.fg3
@@ -121,7 +136,7 @@ private fun TabButton(tab: Tab, active: Boolean, badge: String?, modifier: Modif
     val short = LocalConfiguration.current.screenHeightDp < 480
     val touch = modifier.heightIn(min = if (short) 48.dp else 64.dp)
         .clickable(interaction, indication = null, role = Role.Tab, onClick = onClick)
-        .semantics { this.selected = active; if (badge != null) contentDescription = "${tab.label}, $badge downloading" }
+        .semantics { this.selected = active; if (badge != null) contentDescription = "${tab.label}, $badge downloading" else if (iconOnly) contentDescription = tab.label }
         .padding(vertical = if (short) 4.dp else 6.dp).testTag(tab.tag)
     val content: @Composable () -> Unit = {
         Box(contentAlignment = Alignment.Center) {
@@ -131,7 +146,7 @@ private fun TabButton(tab: Tab, active: Boolean, badge: String?, modifier: Modif
             ) { Icon(tab.icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp)) }
             if (badge != null) CountBadge(badge, modifier = Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-3).dp))
         }
-        Text(tab.label, style = Type.small, color = tint, maxLines = 1)
+        if (!iconOnly) Text(tab.label, style = Type.small, color = tint, maxLines = 1)
     }
     if (short) Row(touch, Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { content() }
     else Column(touch, Arrangement.spacedBy(3.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { content() }
