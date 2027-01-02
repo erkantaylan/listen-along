@@ -72,6 +72,7 @@ fun SearchScreen(
     online: Boolean,
     hasAlbums: Boolean,
     hasArtists: Boolean,
+    hasRadio: Boolean,
     actions: AppActions,
     /** Tapping the tab you are on: the field takes the focus. */
     focusAsked: SharedFlow<Unit>,
@@ -113,14 +114,14 @@ fun SearchScreen(
             )
         }
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 16.dp)) {
-            if (state.query.isBlank()) start(state, viewModel, actions, hasArtists, hasAlbums)
+            if (state.query.isBlank()) start(state, viewModel, actions, hasArtists, hasAlbums, hasRadio)
             else results(state, viewModel, downloads, playlistStatuses, online, actions)
         }
     }
 }
 
 /** Nothing typed: what was searched lately, then Browse. */
-private fun LazyListScope.start(state: SearchUi, viewModel: SearchViewModel, actions: AppActions, hasArtists: Boolean, hasAlbums: Boolean) {
+private fun LazyListScope.start(state: SearchUi, viewModel: SearchViewModel, actions: AppActions, hasArtists: Boolean, hasAlbums: Boolean, hasRadio: Boolean) {
     if (state.recents.isNotEmpty()) {
         item(key = "recent-heading") {
             SectionHeading("Recent searches", Modifier.padding(top = 8.dp)) { QuietButton("Clear", viewModel::clearRecents, accent = false, tag = "recents-clear") }
@@ -148,7 +149,7 @@ private fun LazyListScope.start(state: SearchUi, viewModel: SearchViewModel, act
     }
     item(key = "browse-heading") { SectionHeading("Browse", Modifier.padding(top = 16.dp)) }
     val tiles = buildList {
-        add(BrowseTile("Radio", AppIcons.Radio, 5, "browse:radio") { actions.openRadio() })
+        if (hasRadio) add(BrowseTile("Radio", AppIcons.Radio, 5, "browse:radio") { actions.openRadio() })
         if (hasArtists) add(BrowseTile("Artists", AppIcons.Person, 2, "browse:artists") { actions.openLibrary("artists") })
         if (hasAlbums) add(BrowseTile("Albums", AppIcons.Album, 3, "browse:albums") { actions.openLibrary("albums") })
         add(BrowseTile("Recently added", AppIcons.MusicNote, 1, "browse:recent") { actions.openLibrary("songs") })

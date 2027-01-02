@@ -191,7 +191,7 @@ No upper-case headings (Turkish İ/I breaks with `text-transform`): section labe
 | End | time, ⋮ | ⋮ | ⋮ only (the download button leaves the row; Download is in the menu) |
 
 - No outline around the list and no dividers. Row radius M. States as in section 2.
-- Web: the whole row plays on click in playlists, library, Radio, artist pages and the queue. Search is the one exception: a click there selects and a double-click or the play button plays, because a song played from search replaces the queue's context with that one song (9.4). Android: tap plays, long-press opens the menu.
+- Web: the whole row plays on click in playlists, library, Radio, artist pages and the queue. Search is the one exception: a click there selects and a double-click or the play button plays, because a song played from search replaces the queue's context with that one song (9.4). Android: tap plays, long-press opens the menu; a song tapped in search plays the results from there ("Playing from Search"), which Jump back in does not remember.
 - Web `#` cell: the number; on hover or focus a play icon, pause on the song sounding; the equaliser on the playing row.
 - **Artist links** (**NEW**): each artist in the second line opens their page. Data: the names of `GET /api/artists` (loaded once, refreshed on
   `library:updated` / pull to refresh). Pure rule `artistLinks(credit, artists)`: split the credit on `,`, `;`, ` / `, ` & `, ` feat. `, ` ft. `, ` x `; fold each part and
@@ -1026,16 +1026,18 @@ Everything the app calls exists on the production server today and answers the a
 ## 11. Android screens
 
 - **Home**: 6.1, title "Home". Pull to refresh. Saved answers first, per server and account. Offline: tiles for downloaded playlists, Jump back in with what can play, no network shelves.
-- **Search**: the field is at the top, 48dp, and is the page. 6.3. Typing waits 250ms. Offline it searches the phone ("Searching this phone"). Under the results: **Search YouTube for “…”** (phase 3, 12).
+- **Search**: the field is at the top, 48dp, and is the page. 6.3. Typing waits 250ms. Offline it searches the phone ("Searching this phone"). **Search YouTube for “…”** under the results is later (12).
 - **Library ▸ Playlists**: title row with +, kind chips, filter chips, list tools, rows (48dp cover, name, "by you · 320 songs", downloaded mark, pin). Pinned first. **Pin** is NEW on Android: `pinnedByMe`, `PUT|DELETE /api/playlists/:id/pin`.
-- **Library ▸ Songs**: count, Play and Shuffle at the end of the tools row, filter chips Downloaded and Broken. **Play and Shuffle take the whole result** (`listAll`), not the 100 loaded rows as today; playback starts at once from what is loaded. "Download all" is in the page's ⋮.
+- **Library ▸ Songs**: a search in the default order asks for `sort=relevance` and the sort reads "Best match", because the plain sorts do not fold Turkish letters. Count, Play and Shuffle at the end of the tools row, filter chips Downloaded and Broken. **Play and Shuffle take the whole result** (`listAll`), not the 100 loaded rows as today; playback starts at once from what is loaded. "Download all" is in the page's ⋮.
 - **Library ▸ Artists / Albums** and their pages (**NEW**): 5.2, 5.3, 9.7. An artist page's ⋮ has Download all.
 - **Radio** (**NEW**): from Home's tile; the page and its rules are the web's (9.3). `RadioOrder` ports `radio-order.ts`. The next round is added when the last song starts.
 - **Playlist**: header (5.2); action row Play, Shuffle, **Download** (an icon toggle with the states below), **Add songs**, ⋮ with Edit; the status line under the facts. List tools. Edit mode as today: handle, remove with Undo, Done; custom order, no search.
-- **Add songs** (**NEW**; editors): a full-screen sheet over the playlist, search field, then Recently played and Recently added until you type. A row has a + that becomes a check. Data: `GET /api/library`, `POST /api/playlists/:id/songs`; `already_in_playlist` in the answer shows "Already in this playlist".
+- **Add songs** (**NEW**; editors): a page over the playlist (the mini player and tabs stay), search field, then Recently played and Recently added until you type. A row has a + that becomes a check. Data: `GET /api/library`, `POST /api/playlists/:id/songs`; `already_in_playlist` in the answer shows "Already in this playlist".
 - **Add to playlist**: a bottom sheet instead of the dialog, with search (**NEW**), New playlist first, covers of initials; only `editable` ones. Adding says where, with Undo.
 - **Library ▸ Downloads**: the old On device: running queue, downloaded playlists, songs on their own; search and sort; total size; "Find songs already in the folder".
-- **Full player and queue**: 5.10, 5.11. **Settings**: the same cards and texts, `raised`, no header band.
+- **Shuffle** in an action row or a tools row starts the list shuffled; while that list plays it is the shuffle setting, with the dot.
+- **Add to queue with nothing loaded** plays the song.
+- **Full player and queue**: 5.10, 5.11. The full player lays `maxresdefault.jpg` over `hqdefault.jpg` where a video has it. **Settings**: the same cards and texts, `raised`, no header band.
 
 ### Android behaviour that stays
 

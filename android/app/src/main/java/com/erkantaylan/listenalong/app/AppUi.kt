@@ -146,6 +146,7 @@ fun AppUi(
     val update by appVm.update.collectAsStateWithLifecycle()
     val signIn by container.auth.ui.collectAsStateWithLifecycle()
     val artists by container.artists.artists.collectAsStateWithLifecycle()
+    val station by container.stations.songs.collectAsStateWithLifecycle()
     val albums by container.stations.albums.collectAsStateWithLifecycle()
     val statuses by container.playlistStatuses.collectAsStateWithLifecycle()
     val playlistActions: PlaylistActionsViewModel = viewModel(factory = AppViewModels.playlistActions(container))
@@ -350,7 +351,7 @@ fun AppUi(
                             Tab.SEARCH -> composable<SearchRoute> {
                                 SearchScreen(
                                     viewModel(factory = AppViewModels.search(container)), downloads, statuses, online,
-                                    hasAlbums = albums.isNotEmpty(), hasArtists = artists.supported, actions, focusAsked = toTop.getValue(Tab.SEARCH),
+                                    hasAlbums = albums.isNotEmpty(), hasArtists = artists.supported, hasRadio = station.supported, actions, focusAsked = toTop.getValue(Tab.SEARCH),
                                 )
                             }
                             Tab.LIBRARY -> composable<LibraryRoute> {

@@ -8,7 +8,6 @@ import com.erkantaylan.listenalong.core.domain.ListRules
 import com.erkantaylan.listenalong.core.domain.SortBy
 import com.erkantaylan.listenalong.core.domain.SortKey
 import com.erkantaylan.listenalong.core.data.PlaylistRepository
-import com.erkantaylan.listenalong.core.download.BulkPlan
 import com.erkantaylan.listenalong.core.download.DownloadSnapshot
 import com.erkantaylan.listenalong.core.data.PlaylistDownloads
 import com.erkantaylan.listenalong.core.domain.PlaylistDownloadStatus
@@ -242,12 +241,6 @@ class PlaylistViewModel(
         messages.say("Deleted ${p?.displayName ?: "the playlist"}")
         _closed.tryEmit(Unit)
     }
-
-    /** What "Download playlist" would fetch, for its confirm dialog. */
-    fun downloadPlan(): BulkPlan = BulkPlan.of(_state.value.songs, downloads.snapshot())
-
-    /** Queues the plan's songs (and makes the ones already here the user's own). Returns how many were added. */
-    fun download(plan: BulkPlan): Int = downloads.enqueue(plan.all)
 
     fun downloadSong(song: Song) {
         downloads.enqueue(listOf(song))
