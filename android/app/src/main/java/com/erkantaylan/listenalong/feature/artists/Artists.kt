@@ -41,6 +41,8 @@ import com.erkantaylan.listenalong.core.download.DownloadSnapshot
 import com.erkantaylan.listenalong.core.model.Artist
 import com.erkantaylan.listenalong.core.model.PlayContext
 import com.erkantaylan.listenalong.core.model.Song
+import com.erkantaylan.listenalong.core.model.nameKey
+import com.erkantaylan.listenalong.core.ui.SongMenu
 import com.erkantaylan.listenalong.core.network.ApiException
 import com.erkantaylan.listenalong.core.network.NetworkMonitor
 import com.erkantaylan.listenalong.core.ui.AppActions
@@ -218,6 +220,8 @@ fun ArtistScreen(viewModel: ArtistViewModel, downloads: DownloadSnapshot, online
         state.list, "Artist", name, PlayContext.artist(artist.key, name), downloads, online, actions, "Search songs by $name",
         SortState(ARTIST_SONG_SORTS.map { SortChoice(it.wire, it.label) }, state.sort.key.wire, state.sort.ascending) { viewModel.sortBy(SortKey.of(it)!!) },
         onQuery = viewModel::onQueryChange, onRefresh = viewModel::refresh, onBack = onBack, onMore = { menu = true },
+        // Their own songs need no way here; one with others on it still leads to them.
+        menu = { SongMenu(it, artistItem = nameKey(it.artist) != nameKey(name)) },
         emptyText = if (state.gone) "Nobody in the library goes by this name now." else "No songs here yet.",
     ) { ArtistArt(name, artist.coverYoutubeId, size = HeaderCover) }
     if (menu) {

@@ -72,7 +72,7 @@ fun ReportIcon(song: Song, reports: List<SongReport>, size: Dp = 28.dp) {
     val actions = LocalReportActions.current
     IconAction(
         AppIcons.Warning, "${ReportReasons.summary(reports.size)}. Show details", tag = "broken:${song.id}",
-        tint = Palette.warning, size = size, iconSize = size * 0.57f,
+        tint = Palette.warning, size = size, iconSize = 16.dp,
     ) { actions?.details?.invoke(song, reports) }
 }
 

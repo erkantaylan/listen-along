@@ -56,7 +56,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -320,6 +322,9 @@ fun TextInput(
     fill: Color = Palette.field,
 ) {
     var focused by remember { mutableStateOf(false) }
+    // The cursor starts, and lands after a change from outside, at the end of the text.
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    val shown = if (field.text == value) field else TextFieldValue(value, TextRange(value.length))
     val shape = if (search) PillShape else ControlShape
     Row(
         modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(fill)
@@ -337,8 +342,12 @@ fun TextInput(
                      overflow = TextOverflow.Ellipsis)
             }
             BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
+                value = shown,
+                onValueChange = { next ->
+                    val changed = next.text != value
+                    field = next
+                    if (changed) onValueChange(next.text)
+                },
                 singleLine = true,
                 textStyle = Type.row.copy(color = Palette.fg, fontSize = TextSizes.title),
                 cursorBrush = SolidColor(Palette.accentFg),

@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -102,7 +104,8 @@ fun RowScope.RowText(
             Text(title, style = if (current) Type.rowStrong else Type.row, fontWeight = if (dimmed && !current) FontWeight.Normal else null,
                  color = if (current) Palette.accentFgStrong else if (dimmed) Palette.fg3 else Palette.fg,
                  maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            titleTrailing?.invoke()
+            // Taller than the line it stands on, without pushing the next one down.
+            if (titleTrailing != null) Box(Modifier.height(20.dp).wrapContentHeight(unbounded = true)) { titleTrailing() }
         }
         if (meta.isNotEmpty() || metaLeading != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -164,7 +167,7 @@ fun SongRow(
                     Spacer(Modifier.width(5.dp))
                 }
             } else null,
-            titleTrailing = if (reports.isNotEmpty()) { { ReportIcon(song!!, reports) } } else null,
+            titleTrailing = if (reports.isNotEmpty()) { { ReportIcon(song!!, reports, size = 32.dp) } } else null,
             extra = if (failed != null || detail != null) {
                 {
                     if (failed != null) Text("Download failed: ${failed.message}", style = Type.meta, color = Palette.danger, maxLines = 1, overflow = TextOverflow.Ellipsis)
