@@ -776,7 +776,18 @@
     "recentlyAdded": "Son eklenenler"
   },
   "profile": {
-    "title": "Profil"
+    "title": "Profil",
+    "displayName": "Görünen ad",
+    "nameHint": "Diğer kişilerin gördüğü ad",
+    "tokens": "CLI anahtarları",
+    "createToken": "Anahtar oluştur",
+    "activity": "Etkinliğin",
+    "onlyYou": "Bunu yalnızca sen görürsün",
+    "signOut": "Çıkış yap",
+    "tabUploaded": "Yüklenen",
+    "tabAsked": "İstenen",
+    "tabFulfilled": "Karşılanan",
+    "tabWorkers": "İndiriciler"
   },
   "jobs": {
     "empty": "Henüz bir şey yok. Burada başlattığın indirmeler ve bir listede istediğin şarkılar burada görünür.",

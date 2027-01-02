@@ -33,15 +33,17 @@
       .then(data => {
         const el = document.getElementById('changelog-content');
         if (!data.changelog) { el.textContent = 'No changelog available.'; return; }
-        // Simple markdown-to-html for changelog format
+        // Simple markdown-to-html for changelog format: escaped, then **bold** and `code`.
+        const esc = (s) => s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+        const inline = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
         let html = '';
         for (const line of data.changelog.split('\n')) {
           if (line.startsWith('## ')) {
-            html += `${html ? '</ul></section>' : ''}<section class="card"><h2 class="card-header h6 mb-0">${line.slice(3)}</h2><ul class="list-group list-group-flush">`;
+            html += `${html ? '</ul></section>' : ''}<section class="card"><h2 class="card-header h6 mb-0">${esc(line.slice(3))}</h2><ul class="list-group list-group-flush">`;
           } else if (line.startsWith('- ')) {
-            let text = line.slice(2);
-            if (text.startsWith('feat:')) text = `<span class="badge badge-subtle theme-primary me-1">feat</span>${text.slice(5)}`;
-            else if (text.startsWith('fix:')) text = `<span class="badge badge-subtle theme-warning me-1">fix</span>${text.slice(4)}`;
+            const m = /^(feat|fix|change)(?:\([^)]*\))?: (.*)$/.exec(line.slice(2));
+            const theme = { feat: 'theme-primary', fix: 'theme-warning', change: 'theme-secondary' };
+            const text = m ? `<span class="badge badge-subtle ${theme[m[1]]} me-2">${m[1]}</span>${inline(m[2])}` : inline(line.slice(2));
             html += `<li class="list-group-item fs-sm">${text}</li>`;
           }
         }

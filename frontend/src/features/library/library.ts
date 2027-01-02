@@ -576,6 +576,8 @@ export function showLibraryTab(tab: LibraryTab): void {
 export function openLibraryPage(tab: LibraryTab = 'library'): void {
   const page = maybeById('library-page');
   if (!page) return;
+  // From the full-screen Friends page: a route change, so that page goes too.
+  if (document.body.classList.contains('social-route')) { navigateTo(libraryPath(null, { tab })); return; }
   lib.open = true;
   lib.album = undefined;
   lib.page = 0;

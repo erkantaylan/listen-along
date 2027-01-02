@@ -29,7 +29,7 @@ import { bindContextMenu, closeContextMenu, isContextMenuOpen, openContextMenu }
 import { addSongToPlaylist, confirmDuplicate, openPlaylistChooser } from '../playlists/add-to-playlist.ts';
 import { getPlaylists, isLoaded as playlistsLoaded, loadPlaylists, onPlaylists, scheduleReload } from '../playlists/playlist-store.ts';
 import { groupPlaylists, playlistCoverIndex, playlistInitials } from '../playlists/playlist-filter.ts';
-import { ensureArtists, songCountText } from '../artists/artists.ts';
+import { artistByKey, ensureArtists, songCountText } from '../artists/artists.ts';
 import { importPlaylist } from '../picker/pick-dialog.ts';
 import { thumbUrl, watchUrl } from '../picker/pick-rules.ts';
 import { isUnplayable } from '../../player/playback-failures.ts';
@@ -806,7 +806,7 @@ function emptyPageHtml(): string {
     if (s.item?.type === 'playlist' && !live) return '';
     S.rows.set(key, { kind: 'recent', index });
     const title = live ? playlistName(live) : name;
-    const cover = s.item?.type === 'artist' ? artistCoverHtml({ name: title }, 'search-thumb search-round')
+    const cover = s.item?.type === 'artist' ? artistCoverHtml(artistByKey(s.item.id) || { name: title }, 'search-thumb search-round')
       : live ? `<span class="playlist-avatar cover-${playlistCoverIndex(live.id)}" aria-hidden="true">${escapeHtml(playlistInitials(title))}</span>`
         : `<span class="search-go-icon" aria-hidden="true">${ICON.history}</span>`;
     const what = s.item?.type === 'artist' ? t('artists.kind', 'Artist') : live ? t('playlist.playlist', 'Playlist') : '';

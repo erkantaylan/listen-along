@@ -24,7 +24,10 @@ export const getAlbum = (key: string): LibraryAlbum | null => byKey.get(key) || 
 export const albumsLoaded = (): boolean => loaded;
 export const albumsFailed = (): boolean => failed;
 /** Enough albums to be worth a chip, a tile and a menu item. */
-export const albumsOffered = (): boolean => albums.length >= MIN_ALBUMS;
+export const albumsOffered = (): boolean => (loaded ? albums.length >= MIN_ALBUMS : remembered());
+// Before the list is here: as it was last time, so the chips do not jump.
+const OFFERED_KEY = 'listen-albumsOffered';
+const remembered = (): boolean => { try { return localStorage.getItem(OFFERED_KEY) === '1'; } catch { return false; } };
 export function onAlbums(fn: () => void): void { listeners.add(fn); }
 
 /** The album a song is on, when it is one that is shown. */
@@ -46,6 +49,7 @@ export function ensureAlbums(): Promise<void> {
       loaded = true;
       failed = false;
       stale = false;
+      try { localStorage.setItem(OFFERED_KEY, albums.length >= MIN_ALBUMS ? '1' : '0'); } catch { /* storage blocked */ }
     } catch {
       failed = true; // what was loaded before stays
     } finally {

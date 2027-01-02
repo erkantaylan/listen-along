@@ -272,7 +272,7 @@ function syncPlaces(): void {
     'plnav-nav-library': library,
     'places-home': (home || (!library && route.view === 'radio')) && !isPlaylistsPageOpen(),
     'places-library': library || artists || isPlaylistsPageOpen(),
-    'places-friends': route.view === 'social',
+    'places-friends': route.view === 'social' && !isPlaylistsPageOpen(),
   };
   for (const [id, on] of Object.entries(current)) {
     const el = maybeById(id);

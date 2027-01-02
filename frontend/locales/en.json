@@ -776,7 +776,18 @@
     "recentlyAdded": "Recently added"
   },
   "profile": {
-    "title": "Profile"
+    "title": "Profile",
+    "displayName": "Display name",
+    "nameHint": "This is the name other people see",
+    "tokens": "CLI tokens",
+    "createToken": "Create token",
+    "activity": "Your activity",
+    "onlyYou": "Only you can see this",
+    "signOut": "Sign out",
+    "tabUploaded": "Uploaded",
+    "tabAsked": "Asked for",
+    "tabFulfilled": "Fulfilled",
+    "tabWorkers": "Downloaders"
   },
   "jobs": {
     "empty": "Nothing yet. Downloads you start here, and songs you ask for in a playlist, show here.",

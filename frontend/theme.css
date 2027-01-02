@@ -473,6 +473,7 @@
   .card {
     --bs-card-border-color: var(--app-border);
     --bs-card-cap-bg: transparent;
+    --bs-card-cap-padding-x: var(--bs-card-spacer-x);
   }
   .card-header { padding-top: 1rem; padding-bottom: 0; border-bottom: 0; }
   .card-footer { border-top: 0; }
@@ -632,10 +633,9 @@
 
   /* Top bar used by every page: a stock .navbar on the surface colour. */
   .app-navbar {
-    --bs-navbar-bg: var(--app-surface);
+    --bs-navbar-bg: var(--app-page-bg);
     --bs-navbar-padding-y: 0.375rem;
     --bs-navbar-min-height: 3.5rem;
-    border-bottom: var(--bs-border-width) solid var(--bs-border-color);
     padding-top: calc(var(--bs-navbar-padding-y) + env(safe-area-inset-top, 0px));
   }
   .app-navbar > .container,

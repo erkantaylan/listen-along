@@ -183,10 +183,24 @@ function onWindowChange(e: Event): void {
 
 // On touch, the tap that dismisses a menu must not also press what is under it
 // (a song row would start playing). A scroll sends no click, hence the timeout.
-function swallowNextClick(): void {
+function swallowNextClick(ms = 800): void {
   const swallow = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
   document.addEventListener('click', swallow, { capture: true, once: true });
-  setTimeout(() => document.removeEventListener('click', swallow, { capture: true }), 800);
+  setTimeout(() => document.removeEventListener('click', swallow, { capture: true }), ms);
+}
+
+// A long press opened the menu, maybe right under the finger (a sheet): the click
+// its release may end in must not press an item.
+function swallowRelease(): void {
+  const swallow = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
+  const done = () => {
+    window.removeEventListener('pointerup', done, true);
+    window.removeEventListener('pointercancel', done, true);
+    setTimeout(() => window.removeEventListener('click', swallow, true), 350);
+  };
+  window.addEventListener('click', swallow, true);
+  window.addEventListener('pointerup', done, true);
+  window.addEventListener('pointercancel', done, true);
 }
 
 function addGlobalListeners() {
@@ -460,7 +474,7 @@ function bindSheetSwipe(el: HTMLElement, close: () => void): void {
     y0 = null;
     el.style.transform = '';
     if (dy < 8) return;
-    swallowNextClick();
+    swallowNextClick(300);
     if (dy > Math.min(120, el.clientHeight / 4)) close();
   });
 }
@@ -537,7 +551,9 @@ export function openContextMenu(at: MenuAt | null | undefined, items: MenuItem[]
   el.classList.add('show');
   positionMenu(at, asSheet);
   addGlobalListeners();
-  if (focusFirst && kind === 'popover') {
+  // A sheet on touch starts at its top, its heading in view.
+  if (asSheet && window.matchMedia('(pointer: coarse)').matches) el.focus({ preventScroll: true });
+  else if (focusFirst && kind === 'popover') {
     const f = focusables()[0];
     (f || el).focus({ preventScroll: true });
   } else if (focusFirst) focusItem(0); else el.focus({ preventScroll: true });
@@ -585,6 +601,7 @@ export function bindContextMenu(root: HTMLElement | null, { rowSelector, trigger
         if (!p) return;
         suppressUntil = Date.now() + 800;
         if (navigator.vibrate) { try { navigator.vibrate(10); } catch {} }
+        swallowRelease();
         show(p.row, { x: p.x, y: p.y });
       }, LONG_PRESS_MS),
     };

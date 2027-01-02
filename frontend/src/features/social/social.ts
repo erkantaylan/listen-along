@@ -19,6 +19,7 @@ import { player } from '../../player/player.ts';
 import { storageGet, storageSet } from '../../shared/state.ts';
 import { navigateTo, showToast, t } from '../../shared/ui.ts';
 import { openContextMenu, closeContextMenu, updateContextMenu } from '../../shared/context-menu.ts';
+import { songParts } from '../queue/queue-format.ts';
 import { setupActivity, setActivityVisible } from './activity.ts';
 import { createQueueView, setupQueueCount } from '../../player/queue-panel.ts';
 import type { QueueView } from '../../player/queue-panel.ts';
@@ -584,8 +585,10 @@ export function reportNowPlaying(): void {
     const tr = player.track;
     // A song added by hand reports no context: it may come from a private playlist.
     const ctx = player.fromQueue ? null : player.context;
-    S.socket.emit('presence:now-playing', tr ? {
-      track: { id: tr.id || null, title: tr.title, artist: tr.artist || null, thumbnail: tr.thumbnail || null, url: tr.url || null },
+    // A playlist's entry is "Title - Artist": others see the two apart, as here.
+    const parts = tr ? songParts({ title: tr.title, artistName: tr.artistName || tr.artist || null }) : null;
+    S.socket.emit('presence:now-playing', tr && parts ? {
+      track: { id: tr.id || null, title: parts.title, artist: parts.artist || null, thumbnail: tr.thumbnail || null, url: tr.url || null },
       context: presenceContext(ctx),
       playing: player.isPlaying,
       position: player.currentTime,
@@ -642,7 +645,7 @@ export function setupSocial(socket: AppSocket, opts: SocialOptions = {}): void {
   S.activity = !!opts.activity;
   for (const el of document.querySelectorAll<HTMLElement>('[data-social-open="activity"]')) el.hidden = !S.activity;
   S.queue = !!opts.queue;
-  for (const el of document.querySelectorAll<HTMLElement>('[data-social-open="queue"]')) el.hidden = !S.queue;
+  for (const el of document.querySelectorAll<HTMLElement>('[data-social-open="queue"], #queue-btn')) el.hidden = !S.queue;
   if (S.queue) { queueView = createQueueView(byId('social-queue'), () => panelVisible() && shownTab() === 'queue'); setupQueueCount(); }
   const savedTab = storageGet(TAB_KEY);
   if (savedTab === 'queue' || savedTab === 'activity') S.tab = savedTab;

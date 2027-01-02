@@ -382,7 +382,7 @@
   .list-tools { display: flex; gap: 0.25rem; align-items: center; justify-content: flex-end; min-width: 0; }
   .list-tools-search { position: relative; display: flex; align-items: center; }
   .list-tools-open { --bs-btn-min-height: 2.5rem; }
-  .list-tools.is-searching .list-tools-open { position: absolute; z-index: 1; left: 0; pointer-events: none; }
+  .list-tools.is-searching .list-tools-open { position: absolute; z-index: 1; left: 0; color: var(--app-text-muted); pointer-events: none; background-color: transparent; }
   .list-tools-input.form-control { width: 13.75rem; padding-inline: 2.5rem 2.25rem; border-radius: var(--app-radius-full); }
   .list-tools-input::-webkit-search-cancel-button { display: none; }
   .list-tools-clear { position: absolute; right: 0.25rem; }
@@ -501,7 +501,7 @@
   .queue-head-row > :is(.queue-col-album, .queue-col-by, .queue-col-date) { display: none; }
   @container page (width >= 480px) {
     .queue-head-row, .queue-item {
-      --queue-columns: 2.5rem minmax(0, 1fr) 3.5rem 2.5rem;
+      --queue-columns: 2.5rem minmax(0, 1fr) 3.5rem var(--menu-col, 2.5rem);
       display: grid;
       grid-template-columns: var(--queue-columns);
       gap: 0.75rem;
@@ -513,24 +513,24 @@
   }
   /* A playlist: Added by from 650px, Date added from 800px. */
   @container page (width >= 650px) {
-    #queue-tab :is(.queue-head-row, .queue-item) { --queue-columns: 2.5rem minmax(0, 2fr) minmax(0, 1fr) 3.5rem 2.5rem; }
+    #queue-tab :is(.queue-head-row, .queue-item) { --queue-columns: 2.5rem minmax(0, 2fr) minmax(0, 1fr) 3.5rem var(--menu-col, 2.5rem); }
     #queue-tab :is(.queue-cell, .queue-head-cell).queue-col-by { display: block; }
   }
   @container page (width >= 800px) {
-    #queue-tab :is(.queue-head-row, .queue-item) { --queue-columns: 2.5rem minmax(0, 2fr) minmax(0, 1fr) 6.5rem 3.5rem 2.5rem; }
+    #queue-tab :is(.queue-head-row, .queue-item) { --queue-columns: 2.5rem minmax(0, 2fr) minmax(0, 1fr) 6.5rem 3.5rem var(--menu-col, 2.5rem); }
     #queue-tab :is(.queue-cell, .queue-head-cell).queue-col-date { display: block; }
   }
   /* The library: Album from 650px, Added from 800px, Added by from 960px. */
   @container page (width >= 650px) {
-    .library-table :is(.queue-head-row, .queue-item) { --queue-columns: 2.5rem minmax(0, 2fr) minmax(0, 1.25fr) 3.5rem 2.5rem; }
+    .library-table :is(.queue-head-row, .queue-item) { --queue-columns: 2.5rem minmax(0, 2fr) minmax(0, 1.25fr) 3.5rem var(--menu-col, 2.5rem); }
     .library-table :is(.queue-cell, .queue-head-cell).queue-col-album { display: block; }
   }
   @container page (width >= 800px) {
-    .library-table :is(.queue-head-row, .queue-item) { --queue-columns: 2.5rem minmax(0, 2fr) minmax(0, 1.25fr) 6.5rem 3.5rem 2.5rem; }
+    .library-table :is(.queue-head-row, .queue-item) { --queue-columns: 2.5rem minmax(0, 2fr) minmax(0, 1.25fr) 6.5rem 3.5rem var(--menu-col, 2.5rem); }
     .library-table :is(.queue-cell, .queue-head-cell).queue-col-date { display: block; }
   }
   @container page (width >= 960px) {
-    .library-table :is(.queue-head-row, .queue-item) { --queue-columns: 2.5rem minmax(0, 2fr) minmax(0, 1.25fr) minmax(0, 1fr) 6.5rem 3.5rem 2.5rem; }
+    .library-table :is(.queue-head-row, .queue-item) { --queue-columns: 2.5rem minmax(0, 2fr) minmax(0, 1.25fr) minmax(0, 1fr) 6.5rem 3.5rem var(--menu-col, 2.5rem); }
     .library-table :is(.queue-cell, .queue-head-cell).queue-col-by { display: block; }
   }
   .queue-item-progress { --bs-progress-height: 0.25rem; margin-top: 0.25rem; }
@@ -700,7 +700,7 @@
     .player-bar { right: 0; bottom: 0; left: 0; padding: 0.5rem 0.5rem max(0.5rem, env(safe-area-inset-bottom, 0px)); background-color: var(--app-page-bg); }
     body.has-plnav .player-bar { bottom: var(--app-tabs-height); padding-bottom: 0.25rem; }
     .player-bar.is-empty { display: none; }
-    .player-box { position: relative; overflow: hidden; background-color: var(--app-raised); border-radius: var(--app-panel-radius); }
+    .player-box { position: relative; overflow: hidden; touch-action: none; background-color: var(--app-raised); border-radius: var(--app-panel-radius); }
     .player-box > .listen-strip { padding: 0.375rem 0.5rem 0 0.75rem; }
     .player-row { display: flex; gap: 0.25rem; align-items: center; height: 4rem; padding: 0 0.5rem 0 0.625rem; }
     .player-zone-left { display: flex; flex: 1; gap: 0.75rem; align-items: center; min-width: 0; cursor: pointer; transition: transform 0.15s ease-out; }
@@ -1131,7 +1131,7 @@
     body.plnav-open .app-sidebar {
       position: fixed;
       inset: 0 0 var(--app-player-height, 0px);
-      z-index: calc(var(--bs-z-fixed) + 1);
+      z-index: calc(var(--bs-z-fixed) + 2); /* also over /social */
       display: flex;
       gap: 0;
       padding-top: env(safe-area-inset-top, 0px);
@@ -1202,6 +1202,8 @@
   .app-ctx-menu:focus { outline: none; }
   .app-ctx-menu .menu-item { white-space: normal; }
   .app-ctx-menu .menu-item:focus-visible { outline: 2px solid var(--app-focus); outline-offset: -2px; }
+  .app-ctx-menu .menu-item { gap: 0.75rem; }
+  .app-ctx-menu .menu-item-icon { display: inline-flex; flex-shrink: 0; align-self: center; margin: 0; }
   .app-ctx-menu .menu-item-icon svg { width: 1.25rem; height: 1.25rem; }
   .app-ctx-header { max-width: 100%; font-size: var(--bs-font-size-sm); font-weight: 600; color: var(--app-text-muted); }
   /* A song's menu: as a sheet it starts with the song itself. */
@@ -1333,7 +1335,7 @@
   .libpage-item .libpage-thumb { width: 2.5rem; height: 2.5rem; }
   .libpage-add.added { color: var(--app-success); }
   /* Over an editable playlist each row has an Add of its own before ⋮. */
-  @container page (width >= 480px) { .has-adds :is(.queue-head-row, .queue-item) { --add: 5rem; } }
+  .has-adds { --menu-col: 4.5rem; }
   .has-adds .queue-item-actions { gap: 0; }
   /* Broken songs: each row as tall as its reports. */
   .queue-list.is-broken .queue-item { height: auto; min-height: 3.5rem; padding-block: 0.5rem; }
@@ -1694,10 +1696,11 @@
     flex-direction: column;
     flex-shrink: 0;
     width: 15rem;
-    background-color: var(--bs-bg-body);
-    border-right: var(--bs-border-width) solid var(--bs-border-color);
+    background-color: var(--app-page-bg);
   }
-  .sidebar-nav .list-group-item { display: flex; gap: 0.75rem; align-items: center; }
+  .sidebar-nav { --bs-list-group-bg: transparent; --bs-list-group-border-width: 0; padding-inline: 0.5rem; }
+  .sidebar-nav .list-group-item { display: flex; gap: 0.75rem; align-items: center; font-weight: 500; color: var(--app-text-secondary); border-radius: var(--app-radius-m); }
+  .sidebar-nav .list-group-item.active { font-weight: 600; color: var(--app-accent-text-strong); }
   .sidebar-nav { flex: none; }
   .sidebar-overlay { display: none; }
   @media (width >= 1024px) {
