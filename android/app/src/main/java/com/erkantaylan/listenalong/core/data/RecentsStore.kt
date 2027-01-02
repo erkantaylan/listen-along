@@ -69,6 +69,8 @@ class RecentsStore(
     private val key: () -> String,
     private val store: (key: String) -> TextStore,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Nothing is kept while nobody is signed in: it would be handed to whoever signs in next. */
+    private val signedIn: () -> Boolean = { true },
 ) {
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
     private var owner = key()
@@ -94,6 +96,7 @@ class RecentsStore(
     @Synchronized
     private fun change(block: (Recents) -> Recents) {
         reload()
+        if (!signedIn()) return
         val next = block(_recents.value)
         if (next == _recents.value) return
         _recents.value = next

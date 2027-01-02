@@ -129,6 +129,7 @@ fun ArtistsList(viewModel: ArtistsViewModel, online: Boolean, actions: AppAction
             val error = state.artists.error
             when {
                 !state.artists.supported -> item(key = "unsupported") { EmptyState("This server has no artist pages yet.") }
+                all == null && !online -> item(key = "offline-first") { OfflineLine("Offline. The artists show up here once they were loaded.") }
                 all == null && error != null -> item(key = "error") { LoadError("The artists could not be loaded: $error", viewModel::refresh) }
                 all == null -> item(key = "loading") { SkeletonRows(round = true) }
                 all.isEmpty() -> item(key = "empty") { EmptyState("No artists yet.") }

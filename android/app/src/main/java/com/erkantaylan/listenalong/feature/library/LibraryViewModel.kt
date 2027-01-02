@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.erkantaylan.listenalong.core.data.LibraryLoad
 import com.erkantaylan.listenalong.core.data.LibraryRepository
 import com.erkantaylan.listenalong.core.data.ListPrefs
+import com.erkantaylan.listenalong.core.data.PlaylistRepository
 import com.erkantaylan.listenalong.core.domain.SortBy
 import com.erkantaylan.listenalong.core.domain.SortKey
 import com.erkantaylan.listenalong.core.data.ReportRepository
@@ -287,7 +288,7 @@ class LibraryViewModel(
             t is ApiException && t.code == 403 -> t.message ?: "Not allowed (403)"
             t is ApiException && t.code == 503 -> "The server's library is unavailable (no database)."
             t is ApiException -> "Server error ${t.code}: ${t.message}"
-            else -> t.message ?: t::class.simpleName ?: "Unknown error"
+            else -> PlaylistRepository.describe(t)
         }
     }
 }

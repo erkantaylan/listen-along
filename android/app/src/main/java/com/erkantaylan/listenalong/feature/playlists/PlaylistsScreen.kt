@@ -115,4 +115,5 @@ fun PlaylistsList(
 
 internal fun ago(savedAt: Long?): String =
     if (savedAt == null) "earlier"
+    else if (System.currentTimeMillis() - savedAt < DateUtils.MINUTE_IN_MILLIS) "just now"
     else DateUtils.getRelativeTimeSpanString(savedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()

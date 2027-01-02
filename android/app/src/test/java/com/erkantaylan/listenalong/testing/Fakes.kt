@@ -102,7 +102,8 @@ class FakeApi(override val baseUrl: HttpUrl = TEST_SERVER) : ListenAlongApi {
     val degraded = mutableSetOf<String>()
     /** Runs while a song's file is being streamed (a test acts mid-download). */
     var duringStream: ((String) -> Unit)? = null
-    private val ids = AtomicInteger()
+    /** Well above the seeded entries: an id is never given twice. */
+    private val ids = AtomicInteger(1000)
 
     private fun check(call: String) {
         calls += call

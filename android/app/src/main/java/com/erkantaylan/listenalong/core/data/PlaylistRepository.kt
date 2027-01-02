@@ -286,6 +286,7 @@ class PlaylistRepository(
         fun describe(t: Throwable): String = when {
             t is ApiException && t.sessionEnded -> "Signed out: sign in again"
             t is ApiException -> t.message ?: "HTTP ${t.code}"
+            t is java.net.ConnectException || t is java.net.UnknownHostException || t is java.net.SocketTimeoutException -> "the server cannot be reached"
             else -> t.message ?: t::class.simpleName ?: "Network error"
         }
     }

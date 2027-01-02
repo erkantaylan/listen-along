@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -116,13 +117,13 @@ private fun TabButton(tab: Tab, active: Boolean, badge: String?, modifier: Modif
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val tint = if (active) Palette.accentFg else Palette.fg3
-    Column(
-        modifier.heightIn(min = 64.dp)
-            .clickable(interaction, indication = null, role = Role.Tab, onClick = onClick)
-            .semantics { this.selected = active; if (badge != null) contentDescription = "${tab.label}, $badge downloading" }
-            .padding(vertical = 6.dp).testTag(tab.tag),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
-    ) {
+    // A phone on its side has little height to give away: the label goes beside the icon.
+    val short = LocalConfiguration.current.screenHeightDp < 480
+    val touch = modifier.heightIn(min = if (short) 48.dp else 64.dp)
+        .clickable(interaction, indication = null, role = Role.Tab, onClick = onClick)
+        .semantics { this.selected = active; if (badge != null) contentDescription = "${tab.label}, $badge downloading" }
+        .padding(vertical = if (short) 4.dp else 6.dp).testTag(tab.tag)
+    val content: @Composable () -> Unit = {
         Box(contentAlignment = Alignment.Center) {
             Box(
                 Modifier.clip(PillShape).background(if (active) Palette.accentSubtle else if (pressed) Palette.pressed else Color.Transparent)
@@ -132,6 +133,8 @@ private fun TabButton(tab: Tab, active: Boolean, badge: String?, modifier: Modif
         }
         Text(tab.label, style = Type.small, color = tint, maxLines = 1)
     }
+    if (short) Row(touch, Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { content() }
+    else Column(touch, Arrangement.spacedBy(3.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { content() }
 }
 
 /** One short message at a time, bottom centre above the player: `overlay`, an outline, and Undo when there is one. */

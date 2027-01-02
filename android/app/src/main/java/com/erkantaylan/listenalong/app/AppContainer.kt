@@ -266,7 +266,7 @@ class AppContainer(context: Context) {
     val recents = RecentsStore(::owner, store = { key ->
         val name = java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }.take(24)
         FileTextStore(File(File(app.filesDir, "recents"), "$name.json"))
-    })
+    }, signedIn = { settings.config.value.signedIn })
 
     /** How lists were left: sorts, the Library's kind. */
     val listPrefs = ListPrefs(PrefsTextStore(app, "lists", "lists_v1"))
