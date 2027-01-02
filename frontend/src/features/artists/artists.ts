@@ -11,10 +11,15 @@ import { player } from '../../player/player.ts';
 import { artistPath } from '../../router.ts';
 import { closeDrawer } from '../playlists/sidebar.ts';
 import { filterArtists, shelfArtists, sortByName } from './artist-rules.ts';
+import { setArtistIndex } from './artist-credit.ts';
+import { createListTools } from '../../shared/list-tools.ts';
+import type { ListTools } from '../../shared/list-tools.ts';
+import { artistColour } from '../../shared/covers.ts';
+import { playlistInitials } from '../playlists/playlist-filter.ts';
+import type { Sort } from '../../shared/song-sort.ts';
 import type { Artist, ArtistListResponse } from '../../shared/types.ts';
 
 const REFRESH_MS = 1500;
-const NOTE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>';
 const PLAY_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
 
 // t() with {placeholders} filled in the fallback too (t returns it raw).
@@ -74,6 +79,7 @@ async function loadArtists(): Promise<void> {
       store.loaded = true;
       store.failed = false;
       store.stale = false;
+      setArtistIndex(store.list);
     } catch {
       store.failed = true;
     } finally {
@@ -84,12 +90,20 @@ async function loadArtists(): Promise<void> {
   return store.loading;
 }
 
+/** An artist's round cover: the newest song's picture, else their initials on their colour (the same as their songs'). */
+export function artistCoverHtml(a: { name: string; cover_youtube_id?: string | null }, cls = ''): string {
+  const url = coverUrl(a.cover_youtube_id);
+  const colour = artistColour(a.name);
+  return `<span class="app-thumb artist-cover${colour ? ` cover-${colour}` : ''}${cls ? ` ${cls}` : ''}" aria-hidden="true">${escapeHtml(playlistInitials(a.name))}`
+    + `${url ? `<img src="${escapeHtml(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>`;
+}
+
 const isActive = (view: HTMLElement | null | undefined): boolean => !!view && view.classList.contains('active');
 
-// Fetch when something that shows artists is on screen and the list is old.
-function loadIfShown(): void {
-  if (!store.stale && !store.failed) return;
-  if (isActive(elements.landingView) || pageOpen) loadArtists();
+// Fetch when the list is old. Every song row links its artists, so this is not
+// only for the pages that list them.
+function loadIfStale(): void {
+  if (store.stale || (store.failed && (isActive(elements.landingView) || pageOpen))) loadArtists();
 }
 
 // ---------------------------------------------------------------- the cards
@@ -100,13 +114,11 @@ function cardHtml(a: Artist): string {
   const name = escapeHtml(a.name);
   const count = songCountText(a.count);
   const playing = a.key === currentKey();
-  const cover = coverUrl(a.cover_youtube_id);
-  const art = cover ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : NOTE_ICON;
   const playLabel = escapeHtml(tf('artists.play', 'Play {name}', { name: a.name }));
   const linkLabel = escapeHtml(`${a.name}, ${count}${playing ? `, ${t('radio.nowPlaying', 'playing')}` : ''}`);
   return `<li class="artist-card${playing ? ' is-current' : ''}" data-artist-key="${escapeHtml(a.key)}">`
-    + `<div class="artist-card-media"><span class="app-thumb artist-card-art">${art}</span>`
-    + `<button type="button" class="btn btn-icon artist-card-play" aria-label="${playLabel}" title="${playLabel}">${PLAY_ICON}</button></div>`
+    + `<div class="artist-card-media">${artistCoverHtml(a, 'artist-card-art')}`
+    + `<button type="button" class="btn-play card-play artist-card-play" aria-label="${playLabel}" title="${playLabel}">${PLAY_ICON}</button></div>`
     + `<a class="artist-card-link" href="${escapeHtml(artistPath(a.key))}" aria-label="${linkLabel}"${playing ? ' aria-current="true"' : ''}><span class="artist-card-name" title="${name}">${name}</span></a>`
     + `<span class="artist-card-meta">${escapeHtml(count)}</span></li>`;
 }
@@ -152,6 +164,15 @@ function scrollShelf(direction: number): void {
 
 // ----------------------------------------------------------- /artists page
 
+let tools: ListTools | null = null;
+let sort: Sort = { key: 'name', dir: 'asc' };
+function sorted(list: Artist[]): Artist[] {
+  const byName = sortByName(list);
+  if (sort.key === 'count') byName.sort((a, b) => (sort.dir === 'desc' ? b.count - a.count : a.count - b.count));
+  else if (sort.dir === 'desc') byName.reverse();
+  return byName;
+}
+
 function renderPage(): void {
   if (!pageOpen) return;
   const grid = byId('artists-grid');
@@ -165,8 +186,8 @@ function renderPage(): void {
     }
     return;
   }
-  const query = byId<HTMLInputElement>('artists-search').value;
-  const shown = filterArtists(sortByName(store.list), query);
+  const query = tools ? tools.query : '';
+  const shown = filterArtists(sorted(store.list), query);
   const total = store.list.length;
   count.textContent = query.trim()
     ? tf('artists.matchCount', '{shown} of {total}', { shown: shown.length.toLocaleString(language()), total: total.toLocaleString(language()) })
@@ -191,7 +212,7 @@ export function openArtistsPage(): void {
   pageOpen = true;
   document.title = `${t('artists.title', 'Artists')} · listen-along`;
   if (!wasOpen) {
-    byId<HTMLInputElement>('artists-search').value = '';
+    tools?.clear();
     delete byId('artists-grid').dataset.html;
   }
   renderPage();
@@ -209,7 +230,7 @@ export function closeArtistsPage(): void {
 export function handleArtistsLibraryUpdated(): void {
   store.stale = true;
   clearTimeout(refreshTimer ?? undefined);
-  refreshTimer = setTimeout(loadIfShown, REFRESH_MS);
+  refreshTimer = setTimeout(loadIfStale, REFRESH_MS);
 }
 
 // ---------------------------------------------------------------------- setup
@@ -239,18 +260,21 @@ export function setupArtists({ play }: { play: (key: string) => void }): void {
   for (const list of [byId('artists-shelf'), byId('artists-grid')]) list.addEventListener('click', onCardClick);
   byId('artists-grid').addEventListener('click', (e) => {
     if ((e.target as HTMLElement).closest('.artists-retry')) loadArtists();
-    if ((e.target as HTMLElement).closest('.artists-clear')) { const s = byId<HTMLInputElement>('artists-search'); s.value = ''; renderPage(); s.focus(); }
+    if ((e.target as HTMLElement).closest('.artists-clear')) { tools?.clear(); renderPage(); }
   });
   byId('artists-show-all').addEventListener('click', (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     navigateTo('/artists');
   });
-  byId('artists-back').addEventListener('click', () => navigateTo('/'));
-  const search = byId<HTMLInputElement>('artists-search');
-  search.addEventListener('input', renderPage);
-  search.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && search.value) { e.preventDefault(); search.value = ''; renderPage(); }
+  tools = createListTools(byId('artists-tools'), {
+    inputId: 'artists-search',
+    placeholder: () => t('artists.search', 'Search artists'),
+    onSearch: renderPage,
+    toList: () => byId('artists-grid').querySelector<HTMLElement>('.artist-card-link')?.focus(),
+    getSort: () => sort,
+    onSort: (next) => { sort = next; renderPage(); },
+    sorts: [{ key: 'name', label: () => t('sort.name', 'Name') }, { key: 'count', label: () => t('sort.count', 'Most songs') }],
   });
 
   const shelf = byId('artists-shelf');
@@ -262,11 +286,11 @@ export function setupArtists({ play }: { play: (key: string) => void }): void {
   // The card of the artist playing is tinted, here as on any row.
   player.on('context', render);
   player.on('track', render);
-  document.addEventListener('app:viewchange', loadIfShown);
+  document.addEventListener('app:viewchange', loadIfStale);
   window.addEventListener('languageChanged', () => {
     for (const el of [byId('artists-shelf'), byId('artists-grid')]) delete el.dataset.html;
     render();
     if (pageOpen) document.title = `${t('artists.title', 'Artists')} · listen-along`;
   });
-  loadIfShown();
+  loadIfStale();
 }

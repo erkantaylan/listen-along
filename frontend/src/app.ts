@@ -1,6 +1,6 @@
 // Listen-Along Frontend — Entry point and orchestrator (served as /app.js)
 import { state, elements, auth, socket, STORAGE_KEYS, viewActivators, setSocket, storageSet } from './shared/state.ts';
-import { showView, showToast, switchTab, setupLanguageSelector, setupAppMeta, t, setupRangeFill, navigateTo } from './shared/ui.ts';
+import { showView, showToast, setupCovers, setupLanguageSelector, setupAppMeta, t, setupRangeFill, navigateTo } from './shared/ui.ts';
 import { setupAudioPlayer } from './shared/audio.ts';
 import { player, setupPlayer } from './player/player.ts';
 import { setupPlaybackFailures } from './player/playback-failures.ts';
@@ -32,7 +32,7 @@ import { sharePlaylist, handlePlaylistCreated, handlePlaylistJoined, handlePlayl
 import { handleDownloadStatus, handleDownloadProgress, handleUsersUpdated, cycleRepeatMode, toggleShuffle, togglePlayback, playPrevious, playNext, seekTo, updatePlayButton, updatePlaybackModeUI, updateNowPlaying, _setQueueFns } from './player/playback.ts';
 import { closePickDialog } from './features/picker/pick-dialog.ts';
 import { setupSearch, openSearchPage, closeSearchPage, searchRouteChanged, handleSearchLibraryUpdated } from './features/search/search.ts';
-import { handleQueueUpdated, handleSongAdded, removeSong, clearQueue, downloadPlaylist, cancelPlaylistDownload, moveSongUp, moveSongDown, playSongAt, setupQueueInteractions, setupQueueSearch, updateQueue, updateListeners, resetPlaylistUI, openSource, copySourceUrl } from './features/queue/queue.ts';
+import { handleQueueUpdated, handleSongAdded, removeSong, cancelPlaylistDownload, moveSongUp, moveSongDown, playSongAt, setupQueueInteractions, setupQueueSearch, updateQueue, updateListeners, resetPlaylistUI, openSource, copySourceUrl } from './features/queue/queue.ts';
 
 // Wire up cross-module dependencies
 _setQueueFns(updateQueue, updateListeners);
@@ -131,7 +131,8 @@ function setupEventListeners(): void {
   elements.prevBtn.addEventListener('click', playPrevious);
   elements.nextBtn.addEventListener('click', playNext);
   elements.repeatBtn.addEventListener('click', cycleRepeatMode);
-  elements.shuffleBtn.addEventListener('click', toggleShuffle);
+  // The bar's shuffle, and the one in a page's header: the same switch.
+  for (const btn of document.querySelectorAll('#shuffle-btn, [data-shuffle]')) btn.addEventListener('click', toggleShuffle);
   // The stored repeat / shuffle (or the default, Replay list) from the start.
   updatePlaybackModeUI();
   elements.progressBar.addEventListener('input', seekTo);
@@ -155,16 +156,7 @@ function setupEventListeners(): void {
   setupQueueInteractions();
   setupQueueSearch();
 
-  if (elements.queueSortSelect) {
-    elements.queueSortSelect.value = state.queueSort;
-    elements.queueSortSelect.addEventListener('change', (e) => { state.queueSort = (e.target as HTMLSelectElement).value; storageSet(STORAGE_KEYS.QUEUE_SORT, state.queueSort); updateQueue(); });
-  }
-  if (elements.clearQueueBtn) elements.clearQueueBtn.addEventListener('click', clearQueue);
-  if (elements.downloadQueueBtn) elements.downloadQueueBtn.addEventListener('click', downloadPlaylist);
   if (elements.pdlCancel) elements.pdlCancel.addEventListener('click', cancelPlaylistDownload);
-
-  // Tabs
-  elements.navItems.forEach(item => item.addEventListener('click', () => switchTab(item.dataset.tab)));
 
   // Browser navigation
   window.addEventListener('popstate', applyRoute);
@@ -225,6 +217,7 @@ function applyRoute(): void {
 
 // Initialize Application
 async function init(): Promise<void> {
+  setupCovers();
   if (window.i18n) { await window.i18n.init(); setupLanguageSelector(updateQueue, updateListeners); }
   setupAppMeta();
   setupPlayerBar();

@@ -96,19 +96,27 @@ describe('frontend: the shell top bar and the playlist header', () => {
     assert.match(css, /body\.has-plnav\.has-topbar \.app-search \{ left: var\(--app-sidebar-width\); \}/);
     assert.doesNotMatch(bar[1], /border|box-shadow/);
   });
-  it('the playlist page: header, then one toolbar; no Add songs, library button or stats pills', () => {
+  it('the playlist page: a sticky bar, the header with its facts, one action row with the list tools at its end, then the list', () => {
     const playlist = viewHtml('playlist-view');
-    assert.doesNotMatch(playlist, /add-songs-btn|browse-library-btn|class="playlist-stats"|add-song"/);
+    assert.doesNotMatch(playlist, /browse-library-btn|class="playlist-stats"|queue-toolbar|clear-queue-btn|download-queue-btn/);
+    const order = ['class="page-bar"', 'class="page-head"', 'class="page-actions"', 'id="queue-tools"', 'id="queue-head"', 'id="queue-list"'].map((s) => playlist.indexOf(s));
+    assert.ok(order.every((at) => at > 0), 'every part is there');
+    assert.deepEqual(order, [...order].sort((a, b) => a - b));
     assert.match(playlist, /id="playlist-meta-text"[^>]*>.*id="playlist-owner".*id="playlist-stats".*id="user-count"/);
-    const toolbar = playlist.slice(playlist.indexOf('queue-toolbar'), playlist.indexOf('playlist-download-progress'));
-    for (const id of ['queue-search-input', 'queue-sort', 'download-queue-btn', 'clear-queue-btn']) assert.match(toolbar, new RegExp(`id="${id}"`), id);
-    assert.ok(toolbar.indexOf('queue-search-input') < toolbar.indexOf('queue-sort'), 'filter first');
+    assert.equal((playlist.match(/class="btn-play"/g) || []).length, 1, 'one accent button');
+    const actions = playlist.slice(order[2], order[3]);
+    for (const id of ['playlist-play', 'playlist-shuffle', 'add-songs-btn', 'pin-btn', 'share-btn', 'playlist-menu-btn', 'edit-queue-btn']) assert.match(actions, new RegExp(`id="${id}"`), id);
     for (const lang of ['en', 'tr']) {
       const l = locale(lang);
-      for (const k of ['addSongs', 'addSongsHint', 'openLibrary', 'musicLibrary']) assert.equal(l.search[k], undefined, `${lang} search.${k}`);
-      for (const k of ['emptyHintReadOnly', 'emptyHintSearch', 'emptyHintTouch', 'findSongs']) assert.ok(l.queue[k], `${lang} queue.${k}`);
-      assert.match(l.queue.emptyHintSearch, /\{key\}/);
+      for (const k of ['openLibrary', 'musicLibrary']) assert.equal(l.search[k], undefined, `${lang} search.${k}`);
+      for (const k of ['empty', 'emptyReadOnly', 'searchLabel']) assert.ok(l.queue[k], `${lang} queue.${k}`);
+      for (const k of ['custom', 'title', 'artist', 'addedBy', 'addedAt', 'duration']) assert.ok(l.sort[k], `${lang} sort.${k}`);
+      assert.ok(l.playlist.addSongs);
     }
+  });
+  it('both locales have the same strings', () => {
+    const keys = (o: Record<string, unknown>, at = ''): string[] => Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' ? keys(v as Record<string, unknown>, `${at}${k}.`) : [`${at}${k}`]));
+    assert.deepEqual(keys(locale('tr')).sort(), keys(locale('en')).sort());
   });
   it('the library is as wide as the page panel', () => {
     assert.match(css, /\.libpage-container \{ max-width: none;/);

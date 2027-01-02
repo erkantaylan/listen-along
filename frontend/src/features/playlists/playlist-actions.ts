@@ -22,6 +22,11 @@ export type ReturnFocus = HTMLElement | null | (() => HTMLElement | null);
 export interface PlaylistMenuHooks {
   onPlay?: () => void;
   onTogglePin?: () => void;
+  /** The playlist page only: save its files (or stop), empty it (edit mode), its details. */
+  onDownload?: () => void;
+  downloading?: boolean;
+  onClear?: () => void;
+  onDetails?: () => void;
   /** PATCH /api/playlists/:id answer (core/playlists/playlistRoutes.ts playlistInfo). */
   onChanged?: (info: PlaylistSummary) => void;
   onDeleted?: () => void;
@@ -62,6 +67,9 @@ const PEN_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"
 const TRASH_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>';
 const LINK_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/></svg>';
 const PIN_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg>';
+const DOWNLOAD_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>';
+const INFO_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg>';
+const CLEAR_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 11v2h10v-2H7zm5-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg>';
 const PLAY_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
 
 /** The current visibility as a badge: "Private" (lock) only; public shows nothing. */
@@ -96,10 +104,13 @@ export function playlistMenuItems(pl: PlaylistMenuTarget, hooks: PlaylistMenuHoo
     label: t('playlistMenu.copyLink', 'Copy link'), icon: LINK_SVG,
     onSelect: () => copyToClipboard(`${window.location.origin}${playlistPath(pl.id)}`),
   });
+  if (hooks.onDownload) {
+    items.push({ label: hooks.downloading ? t('playlistMenu.stopDownload', 'Stop downloading') : t('playlistMenu.downloadAll', 'Download all'), icon: DOWNLOAD_SVG, onSelect: hooks.onDownload });
+  }
+  if (pl.canManage || hooks.onDetails) items.push({ divider: true });
   if (pl.canManage) {
     const priv = pl.visibility === 'private';
-    items.push({ divider: true });
-    items.push({ label: t('playlist.renamePlaylist', 'Rename'), icon: PEN_SVG, onSelect: () => openRenameDialog(pl, hooks) });
+    items.push({ label: t('playlistMenu.rename', 'Rename'), icon: PEN_SVG, onSelect: () => openRenameDialog(pl, hooks) });
     items.push({
       label: priv ? t('playlist.makePublic', 'Make public') : t('playlist.makePrivate', 'Make private'),
       description: priv ? t('playlistMenu.publicHint', 'Every signed-in user can see and edit it.') : t('playlistMenu.privateHint', 'Only you can see it.'),
@@ -110,8 +121,11 @@ export function playlistMenuItems(pl: PlaylistMenuTarget, hooks: PlaylistMenuHoo
         if (hooks.onChanged) hooks.onChanged(info);
       }),
     });
-    items.push({ label: t('playlist.deletePlaylist', 'Delete playlist'), icon: TRASH_SVG, theme: 'danger', onSelect: () => openDeleteDialog(pl, hooks) });
   }
+  if (hooks.onDetails) items.push({ label: t('playlistMenu.details', 'Playlist details'), icon: INFO_SVG, onSelect: hooks.onDetails });
+  if (pl.canManage || hooks.onClear) items.push({ divider: true });
+  if (hooks.onClear) items.push({ label: t('queue.clearAll', 'Remove every song'), icon: CLEAR_SVG, theme: 'danger', onSelect: hooks.onClear });
+  if (pl.canManage) items.push({ label: t('playlist.deletePlaylist', 'Delete playlist'), icon: TRASH_SVG, theme: 'danger', onSelect: () => openDeleteDialog(pl, hooks) });
   return items;
 }
 
@@ -231,7 +245,7 @@ export function openDeleteDialog(pl: PlaylistMenuTarget, hooks: PlaylistMenuHook
  * A yes / no question in the usual dialog: resolves true when confirmed, false
  * on Cancel, ×, Escape or a click outside. Cancel has focus first (the safe choice).
  */
-export function confirmDialog({ title, message, confirmLabel, returnFocus = null }: { title: string; message: string; confirmLabel: string; returnFocus?: ReturnFocus }): Promise<boolean> {
+export function confirmDialog({ title, message, confirmLabel, danger = false, returnFocus = null }: { title: string; message: string; confirmLabel: string; danger?: boolean; returnFocus?: ReturnFocus }): Promise<boolean> {
   return new Promise((resolve) => {
     let answer = false;
     openDialog({
@@ -240,7 +254,7 @@ export function confirmDialog({ title, message, confirmLabel, returnFocus = null
       body: `<p class="mb-0">${escapeHtml(message)}</p>`,
       submitLabel: confirmLabel,
       busyLabel: confirmLabel,
-      submitClass: 'btn-solid theme-primary',
+      submitClass: `btn-solid ${danger ? 'theme-danger' : 'theme-primary'}`,
       returnFocus,
       focus: '.card-footer .btn',
       onSubmit: (c) => { answer = true; c.close(); },

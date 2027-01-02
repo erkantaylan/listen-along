@@ -50,7 +50,10 @@
     "makePrivate": "Gizli yap",
     "makePublic": "Herkese aç",
     "deletePlaylist": "Çalma listesini sil",
-    "notFound": "Çalma listesi bulunamadı"
+    "notFound": "Çalma listesi bulunamadı",
+    "addSongs": "Şarkı ekle",
+    "kindPublic": "Herkese açık çalma listesi",
+    "kindPrivate": "Özel çalma listesi"
   },
   "player": {
     "noTrackPlaying": "Şarkı çalmıyor",
@@ -66,7 +69,12 @@
     "openContext": "{name} aç",
     "fromLibrary": "Müzik Kütüphanesi",
     "playingElsewhere": "Başka bir sekmede çalıyor",
-    "contextClosed": "Çaldığın çalma listesi artık yok"
+    "contextClosed": "Çaldığın çalma listesi artık yok",
+    "shuffleOn": "Karışık çalma açık",
+    "shuffleOff": "Karışık çalma kapalı",
+    "repeatAll": "Hepsini tekrarla",
+    "repeatOne": "Tek şarkıyı tekrarla",
+    "repeatOff": "Tekrar kapalı"
   },
   "playbackMode": {
     "replayAll": "Listeyi tekrarla",
@@ -78,7 +86,6 @@
     "queue": "Sıra"
   },
   "stats": {
-    "label": "Çalma listesi istatistikleri",
     "songOne": "{n} şarkı",
     "songMany": "{n} şarkı",
     "lengthHoursMinutes": "{h} sa {m} dk",
@@ -93,19 +100,11 @@
     "topAdder": "En çok ekleyen: {name} ({n})"
   },
   "queue": {
-    "noMatch": "Eşleşen şarkı yok",
-    "noMatchHint": "Başka bir kelime deneyin veya filtreyi temizleyin",
-    "empty": "Sıra boş",
-    "emptyHintReadOnly": "Bu listede henüz şarkı yok",
-    "emptyHintSearch": "Buraya eklemek için yukarıda şarkı ara ({key}).",
-    "emptyHintTouch": "Buraya eklemek için aramayla şarkı bul.",
-    "findSongs": "Şarkı bul",
+    "empty": "Bu çalma listesi boş.",
     "remove": "Sıradan kaldır",
     "downloading": "İndiriliyor...",
     "ready": "Hazır",
     "error": "Hata",
-    "clearQueue": "Sırayı temizle",
-    "downloadPlaylist": "Tüm şarkıları cihazına indir",
     "edit": "Düzenle",
     "done": "Bitti",
     "removed": "\"{title}\" kaldırıldı",
@@ -115,7 +114,22 @@
     "colAdded": "Eklenme",
     "colDuration": "Süre",
     "playNamed": "{title} çal",
-    "pauseNamed": "{title} duraklat"
+    "pauseNamed": "{title} duraklat",
+    "colAlbum": "Albüm",
+    "emptyReadOnly": "Burada henüz bir şey yok",
+    "added": "“{title}” eklendi",
+    "clearTitle": "Bütün şarkılar çıkarılsın mı?",
+    "clearMessage": "Bütün şarkılar bu listeden herkes için çıkar. Şarkılar kütüphanede kalır.",
+    "clearConfirm": "Hepsini çıkar",
+    "clearAll": "Bütün şarkıları çıkar",
+    "editHint": "Şarkıları sırala veya çıkar",
+    "statusPending": "bekliyor",
+    "statusMissing": "kütüphanede yok",
+    "statusMissingHint": "Biri yüklediğinde çalar",
+    "moveNamed": "{title} şarkısını taşı (sürükle ya da yukarı / aşağı tuşlarına bas)",
+    "moveHint": "Sıralamak için sürükle (ya da odaklanıp ↑ / ↓ tuşlarına bas)",
+    "removeNamed": "{title} şarkısını çıkar",
+    "searchLabel": "Listede ara"
   },
   "dashboard": {
     "diskUsage": "Disk kullanımı",
@@ -240,7 +254,11 @@
     "saving": "Kaydediliyor…",
     "delete": "Sil",
     "deleting": "Siliniyor…",
-    "confirmDelete": "“{name}” silinsin mi? Herkes için kalıcı olarak kaldırılır."
+    "confirmDelete": "“{name}” silinsin mi? Herkes için kalıcı olarak kaldırılır.",
+    "details": "Liste ayrıntıları",
+    "downloadAll": "Hepsini indir",
+    "stopDownload": "İndirmeyi durdur",
+    "rename": "Yeniden adlandır"
   },
   "sidebar": {
     "open": "Çalma listelerini aç",
@@ -311,12 +329,11 @@
     "retry": "Tekrar dene",
     "emptyTitle": "Henüz çalınacak şarkı yok",
     "emptyHint": "Şarkılar müzik kütüphanesine girer girmez burada olur.",
-    "statsLabel": "Radyo istatistikleri",
-    "searchLabel": "Radyo şarkılarında ara",
     "searchPlaceholder": "Şarkı adı, sanatçı veya albüm ara",
     "matchCount": "{total} şarkıdan {shown}",
     "noMatch": "“{query}” ile eşleşen şarkı yok",
-    "noMatchShort": "Eşleşme yok"
+    "noMatchShort": "Eşleşme yok",
+    "allSongs": "Bütün şarkılar"
   },
   "appPage": {
     "title": "Android uygulaması",
@@ -369,8 +386,8 @@
     "loadFailed": "Sanatçılar yüklenemedi",
     "loadOneFailed": "Bu sanatçı yüklenemedi",
     "notFound": "Bu sanatçının şarkısı yok",
-    "statsLabel": "Sanatçı istatistikleri",
-    "anArtist": "bir sanatçı"
+    "anArtist": "bir sanatçı",
+    "searchOne": "Bu sanatçıda ara"
   },
   "activity": {
     "aVideo": "YouTube videosu",
@@ -663,5 +680,18 @@
     "sleepPlaceholder": "ör. 20",
     "skip": "Sessizliği atla",
     "skipNote": "Şarkıların başındaki ve sonundaki boşluğu atlar (video yüklemelerinde sık görülür). Biriyle birlikte dinlerken çalışmaz."
+  },
+  "sort": {
+    "custom": "Liste sırası",
+    "title": "Ad",
+    "artist": "Sanatçı",
+    "addedBy": "Ekleyen",
+    "addedAt": "Eklenme tarihi",
+    "duration": "Süre",
+    "name": "Ad",
+    "count": "En çok şarkı"
+  },
+  "albums": {
+    "title": "Albümler"
   }
 }

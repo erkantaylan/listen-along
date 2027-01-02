@@ -236,6 +236,18 @@ export function copyToClipboard(text: string): void {
   });
 }
 
+// Pictures in cover boxes (covers.ts): one that fails, or YouTube's tiny grey
+// stand-in for a video that is gone, is taken away and the note under it shows.
+// load and error do not bubble, so this listens in the capture phase, once.
+export function setupCovers(): void {
+  const cover = (e: Event): HTMLImageElement | null => (e.target instanceof HTMLImageElement && e.target.parentElement?.classList.contains('app-thumb') ? e.target : null);
+  document.addEventListener('error', (e) => { cover(e)?.remove(); }, true);
+  document.addEventListener('load', (e) => {
+    const img = cover(e);
+    if (img && img.naturalWidth === 120 && /ytimg\.com\/.*\/mqdefault/.test(img.src)) img.remove();
+  }, true);
+}
+
 // Keep Tab / Shift+Tab inside a modal. Call from the dialog's keydown handler.
 export function trapFocus(container: HTMLElement, e: KeyboardEvent): void {
   if (e.key !== 'Tab') return;
@@ -247,13 +259,6 @@ export function trapFocus(container: HTMLElement, e: KeyboardEvent): void {
   const last = focusable[focusable.length - 1];
   if (e.shiftKey && (document.activeElement === first || !container.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
   else if (!e.shiftKey && (document.activeElement === last || !container.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
-}
-
-export function switchTab(tabName: string | undefined): void {
-  elements.navItems.forEach(item => {
-    item.classList.toggle('active', item.dataset.tab === tabName);
-  });
-  elements.queueTab.classList.toggle('active', tabName === 'queue');
 }
 
 // The Language field on the profile page (the only language control).

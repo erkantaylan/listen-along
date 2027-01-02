@@ -11,13 +11,18 @@
 // its place in the full order, and Radio goes on through the whole station.
 import { state } from '../../shared/state.ts';
 import { byId, maybeById } from '../../shared/dom.ts';
-import { escapeHtml, formatDuration, navigateTo, showToast, t } from '../../shared/ui.ts';
+import { escapeHtml, navigateTo, showToast, t } from '../../shared/ui.ts';
 import { player } from '../../player/player.ts';
 import type { PlayerContextInput } from '../../player/player.ts';
 import { libraryTrack } from '../library/library.ts';
-import { playCellHtml, playCellLabel, statsHtml } from '../queue/queue.ts';
+import { songsAndLength } from '../queue/queue.ts';
+import { bindSongTable, emptyRowHtml, paintPlaying, skeletonListHtml, songHeadHtml, songRowHtml } from '../library/song-table.ts';
+import { createListTools, noMatchHtml } from '../../shared/list-tools.ts';
+import type { ListTools } from '../../shared/list-tools.ts';
+import { BAR_HEIGHT, setupPageBar, syncPlayButtons } from '../../shared/page-head.ts';
+import { onArtistIndex } from '../artists/artist-credit.ts';
 import { closeDrawer } from '../playlists/sidebar.ts';
-import { bindSongMenu, songMenuButtonHtml } from '../library/song-reports.ts';
+import { bindSongMenu } from '../library/song-reports.ts';
 import { isUnplayable, unplayableBadgeHtml, onFailuresChange } from '../../player/playback-failures.ts';
 import { createVirtualList } from '../../shared/virtual-list.ts';
 import type { VirtualList } from '../../shared/virtual-list.ts';
@@ -28,10 +33,6 @@ import type { Station, StationWithSongs, Track } from '../../shared/types.ts';
 const STATION = 'all';
 const CONTEXT: PlayerContextInput = { type: 'radio', stationId: STATION };
 const REFRESH_MS = 1000;
-
-const PLAY_PATH = 'M8 5v14l11-7z';
-const PAUSE_PATH = 'M6 19h4V5H6v14zm8-14v14h4V5h-4z';
-const NOTE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>';
 
 // t() with {placeholders} filled in the fallback too (t returns it raw).
 const tf = (key: string, fallback: string, vars: Record<string, string>): string => t(key, fallback, vars).replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? vars[k] : m));
@@ -129,34 +130,35 @@ async function loadSummary(): Promise<void> {
 
 // ------------------------------------------------------------------- the page
 
-function rowHtml(track: Track, index: number, last: boolean): string {
-  const playing = track.libraryId === currentId();
-  const title = escapeHtml(track.title);
-  const artist = escapeHtml(track.artist);
-  const duration = track.duration ? formatDuration(track.duration) : '';
-  const label = escapeHtml(playCellLabel(track.title, playing && player.isPlaying));
-  const thumb = track.youtubeId
-    ? `<img src="https://i.ytimg.com/vi/${encodeURIComponent(track.youtubeId)}/default.jpg" alt="" loading="lazy">`
-    : NOTE_ICON;
-  return `<li class="list-group-item list-group-item-action queue-item${playing ? ' playing' : ''}${isUnplayable(track) ? ' is-unplayable' : ''}${last ? ' queue-item-last' : ''}" data-index="${index}" data-id="${escapeHtml(track.libraryId)}" tabindex="0"${playing ? ' aria-current="true"' : ''}>`
-    + `<div class="queue-item-num"><button class="btn-text theme-secondary btn-icon btn-sm queue-item-play" type="button" data-position="${index + 1}" data-title="${title}" aria-label="${label}" title="${label}">${playCellHtml(index + 1, playing)}</button></div>`
-    + `<div class="queue-item-main"><div class="app-thumb queue-item-thumb">${thumb}</div>`
-    + `<div class="queue-item-info"><div class="queue-item-title" title="${title}">${title}</div>`
-    + `<div class="queue-item-meta">${artist ? `<span class="queue-item-artist">${artist}</span>` : ''}<span class="queue-item-compact queue-item-duration">${duration}</span>${unplayableBadgeHtml(track)}</div></div></div>`
-    + `<div class="queue-col-dur queue-cell">${duration}</div>`
-    + `<div class="queue-item-actions">${songMenuButtonHtml(track.title)}</div></li>`;
+function rowHtml(pos: number): string {
+  const index = page.shown[pos];
+  const track = page.order[index];
+  return songRowHtml({
+    index,
+    number: index + 1,
+    title: track.title,
+    artist: track.artist,
+    cover: track,
+    duration: track.duration,
+    playing: isCurrentRow(index),
+    unplayable: isUnplayable(track),
+    badges: unplayableBadgeHtml(track),
+    attrs: `data-id="${escapeHtml(track.libraryId)}"`,
+  });
 }
+const isCurrentRow = (index: number): boolean => !!page.order[index] && page.order[index].libraryId === currentId();
 
 function renderHead(): void {
-  // Only what the song table's stats strip can say from a length: songs and total.
-  const stats = page.order.length ? statsHtml(page.order.map((s) => ({ duration: s.duration }))) : '';
+  const facts = page.order.length ? songsAndLength(page.order) : { text: '', title: '' };
   const el = byId('radio-stats');
-  if (el.dataset.html !== stats) { el.innerHTML = stats; el.dataset.html = stats; }
-  const sounding = isRadioActive() && player.isPlaying;
-  const play = byId<HTMLButtonElement>('radio-play');
-  play.disabled = !page.order.length || (!isRadioActive() && !page.shown.length);
-  (play.querySelector('path') as SVGPathElement).setAttribute('d', sounding ? PAUSE_PATH : PLAY_PATH);
-  byId('radio-play-label').textContent = sounding ? t('player.pause', 'Pause') : t('player.play', 'Play');
+  if (el.textContent !== facts.text) el.textContent = facts.text;
+  el.title = facts.title;
+  byId('radio-bar-name').textContent = t('radio.title', 'Radio');
+  syncPlayButtons(['radio-play', 'radio-bar-play'], {
+    sounding: isRadioActive() && player.isPlaying,
+    disabled: !page.order.length || (!isRadioActive() && !page.shown.length),
+    play: t('player.play', 'Play'), pause: t('player.pause', 'Pause'),
+  });
   byId<HTMLButtonElement>('radio-reshuffle').disabled = page.order.length < 2;
   // With nothing loaded, the player bar's Play starts the list on screen too.
   state.viewPlay = page.open && page.shown.length ? () => playAt(firstShown(page.shown)) : null;
@@ -165,33 +167,26 @@ function renderHead(): void {
   renderSearchStatus();
 }
 
-// "3 of 2,108 songs" next to the field while there is a search; the field only
-// once there is a list to search.
+// "3 of 2,108 songs" next to the field while there is a search.
 function renderSearchStatus(): void {
-  byId('radio-toolbar').hidden = !page.order.length;
   const status = searchStatus(page.query, page.shown.length, page.order.length);
   const n = (v: number) => v.toLocaleString(language());
-  const text = status.kind === 'some'
+  tools?.setCount(status.kind === 'some'
     ? tf('radio.matchCount', '{shown} of {total} songs', { shown: n(status.shown), total: n(status.total) })
-    : status.kind === 'empty' ? t('radio.noMatchShort', 'No matches') : '';
-  const el = byId('radio-count');
-  if (el.textContent !== text) el.textContent = text;
+    : status.kind === 'empty' ? t('radio.noMatchShort', 'No matches') : '');
 }
 
+let tools: ListTools | null = null;
 let view: VirtualList | null = null;
 function listView(): VirtualList {
   if (!view) {
     view = createVirtualList({
       list: byId('radio-list'),
       scroller: byId('radio-body'),
-      stickyTop: () => byId('radio-head').offsetHeight || 0,
+      stickyTop: () => BAR_HEIGHT + (byId('radio-head').offsetHeight || 0),
     });
   }
   return view;
-}
-
-function emptyHtml(title: string, hint?: string): string {
-  return `<li class="list-group-item app-empty queue-empty"><p class="mb-1">${escapeHtml(title)}</p>${hint ? `<p class="fs-sm mb-0 hint">${escapeHtml(hint)}</p>` : ''}</li>`;
 }
 
 interface RenderOptions {
@@ -202,17 +197,19 @@ function renderList({ anchor = true }: RenderOptions = {}): void {
   const head = byId('radio-head');
   page.shown = matchingPositions(page.order, page.query, haystackOf);
   head.hidden = !page.shown.length;
+  const headHtml = songHeadHtml(['num', 'title', 'dur', 'menu']);
+  if (head.dataset.html !== headHtml) { head.innerHTML = headHtml; head.dataset.html = headHtml; }
   if (!page.order.length) {
     let html: string;
-    if (page.loading) html = emptyHtml(t('landing.loading', 'Loading…'));
-    else if (page.failed) html = `<li class="list-group-item app-empty queue-empty"><p class="mb-3">${escapeHtml(t('radio.loadFailed', 'Could not load Radio'))}</p><button type="button" class="btn btn-sm radio-retry">${escapeHtml(t('radio.retry', 'Try again'))}</button></li>`;
-    else html = emptyHtml(t('radio.emptyTitle', 'No songs to play yet'), t('radio.emptyHint', 'Songs land here as soon as they are in the music library.'));
+    if (page.loading) html = skeletonListHtml();
+    else if (page.failed) html = `<li class="queue-empty"><div class="alert theme-danger mt-4 mb-4" role="alert">${escapeHtml(t('radio.loadFailed', 'Could not load Radio'))}</div><button type="button" class="btn radio-retry">${escapeHtml(t('radio.retry', 'Try again'))}</button></li>`;
+    else html = emptyRowHtml(t('radio.emptyTitle', 'No songs to play yet'), '', t('radio.emptyHint', 'Songs land here as soon as they are in the music library.'));
     listView().clear(html);
     return;
   }
   if (!page.shown.length) {
     const text = tf('radio.noMatch', 'No songs match “{query}”', { query: page.query.trim() });
-    listView().clear(`<li class="list-group-item app-empty queue-empty"><p class="mb-3 text-break">${escapeHtml(text)}</p><button type="button" class="btn btn-sm radio-clear">${escapeHtml(t('sidebar.clearSearch', 'Clear search'))}</button></li>`);
+    listView().clear(noMatchHtml(text));
     return;
   }
   // The list shows page.shown; each row keeps its place in the full order
@@ -224,7 +221,7 @@ function renderList({ anchor = true }: RenderOptions = {}): void {
     count: shown.length,
     keyOf: (pos) => order[shown[pos]].libraryId,
     indexOfKey: (key) => (positions.has(key) ? positions.get(key) as number : -1),
-    renderRow: (pos) => rowHtml(order[shown[pos]], shown[pos], pos === shown.length - 1),
+    renderRow: rowHtml,
   }, { anchor });
 }
 
@@ -252,30 +249,8 @@ export function playRadioFromTop(): void {
   settleAutoplay();
 }
 
-// A song change touches two rows and play / pause one cell, in place: a re-render
-// would close an open song menu.
-function paintRow(row: HTMLElement, index: number): void {
-  const track = page.order[index];
-  if (!track) return;
-  const playing = track.libraryId === currentId();
-  if (row.classList.contains('playing') !== playing) {
-    row.classList.toggle('playing', playing);
-    if (playing) row.setAttribute('aria-current', 'true');
-    else row.removeAttribute('aria-current');
-  }
-  const btn = row.querySelector('.queue-item-play') as HTMLElement;
-  const label = playCellLabel(track.title, playing && player.isPlaying);
-  btn.innerHTML = playCellHtml(index + 1, playing);
-  btn.setAttribute('aria-label', label);
-  btn.setAttribute('title', label);
-}
-
 function refreshRows(): void {
-  if (!page.open || !view) return;
-  for (const row of view.rendered().values()) {
-    const index = rowIndex(row);
-    if (row.classList.contains('playing') || page.order[index]?.libraryId === currentId()) paintRow(row, index);
-  }
+  if (page.open && view) paintPlaying(view, isCurrentRow);
 }
 
 // A row's place in the full order (data-index), whatever the search shows.
@@ -312,15 +287,13 @@ function pressPlay(): void {
 
 // Typing filters the rows only: the player, its queue and the order stay.
 function setQuery(value: string): void {
-  const input = byId<HTMLInputElement>('radio-search');
-  if (input.value !== value) input.value = value;
   if (value === page.query) return;
   page.query = value;
   if (!page.open) return;
-  // Scrolled past the field: back to it, so the first results are in view.
+  // Scrolled down: back to where the list starts, so the first results are in view.
   const body = byId('radio-body');
-  const fieldTop = byId('radio-toolbar').getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop;
-  if (body.scrollTop > fieldTop) body.scrollTop = Math.max(0, fieldTop);
+  const listTop = byId('radio-list').getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - BAR_HEIGHT - 40;
+  if (body.scrollTop > listTop) body.scrollTop = Math.max(0, listTop);
   renderList({ anchor: false });
   renderHead();
 }
@@ -360,7 +333,7 @@ export function openRadioPage(): void {
   if (wasOpen) return;
   // A new opening starts without a search, as the artists page does.
   page.query = '';
-  byId<HTMLInputElement>('radio-search').value = '';
+  tools?.clear();
   if (isRadioActive()) {
     // The albums the search matches come with the station list (a reload may have lost it).
     if (!stationIds) fetchTracks().then(() => { if (page.open && page.query) render(); }).catch(() => {});
@@ -446,50 +419,26 @@ export function setupRadio(): void {
   });
 
   byId('radio-back').addEventListener('click', () => navigateTo('/'));
-  byId('radio-play').addEventListener('click', pressPlay);
+  for (const id of ['radio-play', 'radio-bar-play']) byId(id).addEventListener('click', pressPlay);
+  setupPageBar(byId('radio-body'));
+  onArtistIndex(() => { if (page.open) render(); });
   byId('radio-reshuffle').addEventListener('click', reshuffle);
 
-  const search = byId<HTMLInputElement>('radio-search');
-  search.addEventListener('input', () => setQuery(search.value));
-  search.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && search.value) { e.preventDefault(); e.stopPropagation(); setQuery(''); return; }
-    // Down from the field: the first song shown.
-    if (e.key === 'ArrowDown' && page.shown.length) { e.preventDefault(); listView().scrollToIndex(0)?.focus({ preventScroll: true }); }
+  tools = createListTools(byId('radio-tools'), {
+    inputId: 'radio-search',
+    placeholder: () => t('radio.searchPlaceholder', 'Search title, artist or album'),
+    onSearch: setQuery,
+    toList: () => listView().scrollToIndex(0)?.focus({ preventScroll: true }),
   });
 
   const list = byId('radio-list');
   list.addEventListener('click', (e) => {
     const target = e.target as HTMLElement;
     if (target.closest('.radio-retry')) { loadFresh(); return; }
-    if (target.closest('.radio-clear')) { setQuery(''); search.focus(); return; }
-    const el = target.closest<HTMLElement>('.queue-item[data-index]');
-    if (!el) return;
-    if (target.closest('.queue-item-play')) {
-      if (el.classList.contains('playing') && player.isPlaying) player.pause();
-      else playAt(rowIndex(el));
-      return;
-    }
-    if (target.closest('button, a[href]')) return;
-    playAt(rowIndex(el));
+    if (target.closest('.list-clear')) { tools?.clear(); setQuery(''); }
   });
-  list.addEventListener('keydown', (e) => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('.queue-item[data-index]');
-    if (!el || e.target !== el) return;
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playAt(rowIndex(el)); return; }
-    // The keys walk the rows shown (the search's results), by list position.
-    const v = listView();
-    const pos = v.positionOf(el);
-    const steps: Record<string, number> = { ArrowDown: 1, ArrowUp: -1, PageDown: v.pageSize, PageUp: -v.pageSize };
-    let to: number | null = null;
-    if (e.key in steps) to = pos + steps[e.key];
-    else if (e.key === 'Home') to = 0;
-    else if (e.key === 'End') to = v.count - 1;
-    if (to === null) return;
-    e.preventDefault();
-    // Up from the first row goes back to the search field.
-    if (to < 0 && e.key === 'ArrowUp') { search.focus(); return; }
-    v.scrollToIndex(Math.max(0, Math.min(v.count - 1, to)))?.focus({ preventScroll: true });
-  });
+  // The keys walk the rows shown (the search's results); ↑ from the first goes back to the field.
+  bindSongTable({ list, view: listView, play: playAt, before: () => (tools?.query ? tools.input : null) });
   bindSongMenu(list, '.queue-item[data-index]', (el) => {
     const track = page.order[rowIndex(el)];
     return track ? { songId: track.libraryId, url: track.url, title: track.title, artist: track.artist, youtubeId: track.youtubeId } : null;

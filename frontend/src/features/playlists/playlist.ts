@@ -15,10 +15,10 @@ import { isNewPlaylistPending, newPlaylistCreated, newPlaylistFailed } from './n
 import { playlistMenuItems, privateBadgeHtml, LOCK_SVG } from './playlist-actions.ts';
 import { moveToFolderItem } from './folder-actions.ts';
 import { openContextMenu, closeContextMenu, bindContextMenu } from '../../shared/context-menu.ts';
-import { loadPlaylists, onPlaylists, isPinned, togglePlaylistPin, getPlaylists, isLoaded } from './playlist-store.ts';
+import { loadPlaylists, onPlaylists, isPinned, getPlaylist, togglePlaylistPin, getPlaylists, isLoaded } from './playlist-store.ts';
 import { closePickDialog } from '../picker/pick-dialog.ts';
 import { playlistCoverIndex, playlistInitials } from './playlist-filter.ts';
-import { syncPlaylistMeta } from '../queue/queue.ts';
+import { clearQueue, downloadPlaylist, isDownloadingPlaylist, playlistDetailLines } from '../queue/queue.ts';
 import type {
   PlaylistClosedPayload, PlaylistCreatedPayload, PlaylistErrorPayload, PlaylistJoinedPayload, PlaylistNotFoundPayload,
   PlaylistRenamedPayload, PlaylistUpdatedPayload, PlaylistUser, PlaylistUserChangePayload, PlaylistDetail, PlaylistSummary, Visibility,
@@ -52,7 +52,6 @@ viewActivators.landing = () => {
 };
 
 
-const visibilityLabel = (v: Visibility): string => v === 'private' ? t('landing.private', 'Private') : t('landing.public', 'Public');
 export const playlistTitle = (name: string | null | undefined, id: string | null | undefined): string => name || `${t('playlist.playlist', 'Playlist')} ${id}`;
 
 // "by you" / "by <name>" / "shared" (ownerless legacy playlists).
@@ -62,52 +61,60 @@ export function ownerText({ isOwner, ownerId, ownerName }: PlaylistOwnerInfo): s
   return ownerName ? t('landing.byOwner', `by ${ownerName}`, { name: ownerName }) : '';
 }
 
-// Header of the playlist page: name, "Private" badge (the current state, not
-// an action), owner, and the owner's ⋮ menu (Rename, Make private / public,
-// Delete).
+// Header of the playlist page: cover, kind, name, owner; the actions the viewer has.
 function renderPlaylistHeader(): void {
-  elements.playlistName.textContent = playlistTitle(state.playlistName, state.playlistId);
+  const title = playlistTitle(state.playlistName, state.playlistId);
+  elements.playlistName.textContent = title;
+  elements.playlistName.title = title;
+  byId('playlist-bar-name').textContent = title;
   // The cover of initials, as in the sidebar and on the landing tiles.
-  const avatar = maybeById('playlist-page-avatar');
-  if (avatar) {
-    avatar.className = `playlist-avatar view-avatar cover-${playlistCoverIndex(state.playlistId)}`;
-    avatar.textContent = playlistInitials(playlistTitle(state.playlistName, state.playlistId));
-  }
-  document.title = `${playlistTitle(state.playlistName, state.playlistId)} · listen-along`;
+  const avatar = byId('playlist-page-avatar');
+  avatar.className = `playlist-avatar page-cover cover-${playlistCoverIndex(state.playlistId)}`;
+  avatar.textContent = playlistInitials(title);
+  document.title = `${title} · listen-along`;
   const priv = state.visibility === 'private';
-  if (elements.visibilityBadge) {
-    elements.visibilityBadge.hidden = !priv;
-    elements.visibilityBadge.innerHTML = `${LOCK_SVG.replace('<svg ', '<svg class="icon-sm" ')}${escapeHtml(visibilityLabel('private'))}`;
-  }
+  byId('playlist-kind').innerHTML = priv
+    ? `${LOCK_SVG.replace('<svg ', '<svg class="icon-sm" ')}${escapeHtml(t('playlist.kindPrivate', 'Private playlist'))}`
+    : escapeHtml(t('playlist.kindPublic', 'Public playlist'));
   if (elements.playlistOwner) {
     const text = ownerText({ isOwner: state.isOwner, ownerId: state.ownerId, ownerName: state.ownerName });
     elements.playlistOwner.textContent = text;
     elements.playlistOwner.hidden = !text;
   }
-  if (elements.playlistMenuBtn) elements.playlistMenuBtn.hidden = !state.isOwner;
   if (elements.editQueueBtn) elements.editQueueBtn.hidden = !state.canEdit;
+  byId('add-songs-btn').hidden = !state.canEdit;
   if (!state.canEdit && isEditMode()) setEditMode(false);
-  syncPlaylistMeta();
   // The search field's placeholder names this playlist when it may be added to (search.ts).
   document.dispatchEvent(new CustomEvent('app:playlistmeta'));
 }
 
-// The playlist page's ⋮ (owner only).
+// The playlist page's ⋮: the usual playlist menu (the owner's part only for the
+// owner), plus what only the page can do.
 export function openPlaylistHeaderMenu(e?: MouseEvent | null): void {
   const btn = elements.playlistMenuBtn;
-  if (!btn || !state.playlistId || !state.isOwner) return;
+  if (!btn || !state.playlistId) return;
   if (btn.getAttribute('aria-expanded') === 'true') { closeContextMenu(); return; }
   const playlistId = state.playlistId;
-  const pl = { id: playlistId, name: state.playlistName, visibility: state.visibility, canManage: state.isOwner };
+  const listed = getPlaylist(playlistId);
+  const pl = { id: playlistId, name: state.playlistName, visibility: state.visibility, canManage: state.isOwner, songCount: state.queue.length, pinnedByMe: isPinned(playlistId) };
   openContextMenu({ anchor: btn }, playlistMenuItems(pl, {
     returnFocus: btn,
+    onTogglePin: listed ? togglePin : undefined,
+    folderItem: listed ? moveToFolderItem(playlistId, { returnFocus: btn }) : null,
+    onDownload: state.queue.length ? () => { downloadPlaylist(); } : undefined,
+    downloading: isDownloadingPlaylist(),
+    onClear: isEditMode() && state.queue.length ? () => { clearQueue(btn); } : undefined,
+    onDetails: () => openContextMenu({ anchor: btn }, [
+      { header: t('playlistMenu.details', 'Playlist details') },
+      ...playlistDetailLines().map((text) => ({ text })),
+    ], { kind: 'popover', label: t('playlistMenu.details', 'Playlist details'), trigger: btn, returnFocus: btn, sheet: true }),
     onChanged: (info) => {
       if (!info || info.id !== state.playlistId) return;
       applyPlaylistMeta(info);
       renderPlaylistHeader();
     },
     onDeleted: () => { if (state.playlistId === playlistId) navigateTo('/'); },
-  }), { label: t('playlistMenu.label', 'Playlist actions'), trigger: btn, focusFirst: !!e && e.detail === 0 });
+  }), { label: t('playlistMenu.label', 'Playlist actions'), trigger: btn, focusFirst: !!e && e.detail === 0, sheet: true });
 }
 
 function applyPlaylistMeta(data: PlaylistMeta): void {

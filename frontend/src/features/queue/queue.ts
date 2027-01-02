@@ -1,18 +1,29 @@
-// Queue management, drag-drop reordering, and queue display
-import { state, elements, socket, STORAGE_KEYS, storageSet } from '../../shared/state.ts';
-import { showToast, escapeHtml, sanitizeUrl, getCoverUrl, getInitials, formatDuration, t, toLower, syncRangeFill } from '../../shared/ui.ts';
+// The playlist page: its song table (search, sort, play), edit mode's moves and
+// removals, and saving its files.
+import { state, elements, socket } from '../../shared/state.ts';
+import { showToast, escapeHtml, getInitials, formatDuration, t } from '../../shared/ui.ts';
 import { playViewedFromTop, viewedContext } from '../../player/playback.ts';
 import { refreshLibraryAddButtons } from '../library/library.ts';
 import { player } from '../../player/player.ts';
 import { refreshPlayerBar } from '../../player/player-bar.ts';
 import { bindSongMenu, songMenuButtonHtml, reportIconHtml, reportsFor, onReportsChange } from '../library/song-reports.ts';
+import { bindSongTable, emptyRowHtml, paintPlaying, skeletonListHtml, songHeadHtml, songRowHtml } from '../library/song-table.ts';
+import { onArtistIndex } from '../artists/artist-credit.ts';
 import { isUnplayable, unplayableBadgeHtml, onFailuresChange } from '../../player/playback-failures.ts';
 import { addedByLabel, addedDateLabel, songParts } from './queue-format.ts';
+import { inShownOrder, saveSort, sortOf, sortQueue } from './queue-sort.ts';
+import { CUSTOM, cycleSort, matchesWords, wordsOf } from '../../shared/song-sort.ts';
+import type { Sort, SortKey } from '../../shared/song-sort.ts';
+import { foldText } from '../playlists/playlist-filter.ts';
+import { createListTools, noMatchHtml } from '../../shared/list-tools.ts';
+import type { ListTools } from '../../shared/list-tools.ts';
+import { BAR_HEIGHT, setupPageBar, syncPlayButtons } from '../../shared/page-head.ts';
 import { playlistStats, lengthParts } from '../playlists/playlist-stats.ts';
 import { createVirtualList } from '../../shared/virtual-list.ts';
 import { isEditMode, setEditMode, onEditModeChange, isDragging, bindDragReorder } from './queue-edit.ts';
 import { canRemoveFromPlaylist } from '../library/song-menu-rules.ts';
-import { maybeById } from '../../shared/dom.ts';
+import { confirmDialog } from '../playlists/playlist-actions.ts';
+import { byId, maybeById } from '../../shared/dom.ts';
 import type { DownloadState } from '../../shared/state.ts';
 import type { VirtualList } from '../../shared/virtual-list.ts';
 import type { StatsSong } from '../playlists/playlist-stats.ts';
@@ -22,13 +33,16 @@ import type { QueueEntry, QueueSongAddedPayload, QueueUpdatePayload, Track } fro
 onReportsChange(() => { if (state.playlistId) updateQueue(); });
 // A song failed to play, or plays again: its row greys or clears.
 onFailuresChange(() => { if (state.playlistId) updateQueue(); });
+// The library's artists arrived or changed: their names in the rows are links.
+onArtistIndex(() => { if (state.playlistId) updateQueue(); });
 
 // queue:update arrives for the playlist on screen and for the playlist being played
 // from (the socket stays in that one); they may be the same playlist.
 // `queue` is an older name for `songs`; the server sends only `songs`.
 export function handleQueueUpdated(data: QueueUpdatePayload & { queue?: QueueEntry[] }) {
   const songs = data.songs || data.queue || [];
-  player.updateQueue(data.playlistId, songs);
+  // The list being played from keeps the order it was started in (its page's sort).
+  player.updateQueue(data.playlistId, inShownOrder(data.playlistId, songs));
   if (data.playlistId && data.playlistId !== state.playlistId) return;
   // This list is about to be out of date: the send below brings the final one.
   if (pendingMove) return;
@@ -46,7 +60,7 @@ export function handleSongAdded(data: QueueSongAddedPayload) {
   if (data.playlistId && data.playlistId !== state.playlistId) return;
   state.queue.push(data.song);
   updateQueue();
-  showToast(`Added: ${data.song.title}`, 'success');
+  showToast(t('queue.added', 'Added “{title}”', { title: data.song.title }).replace('{title}', data.song.title), 'success');
 }
 
 // Remove a song (edit mode, or the song menu). Shown gone at once; the toast offers Undo, which
@@ -78,8 +92,18 @@ function rowAfter(index: number) {
   return state.queue[index + 1] || state.queue[index - 1] || null;
 }
 
-export function clearQueue() {
+/** ⋮ in edit mode: everything goes, for everyone, so it asks. */
+export async function clearQueue(returnFocus: HTMLElement | null = null) {
   if (!state.queue.length) return;
+  const playlistId = state.playlistId;
+  const yes = await confirmDialog({
+    title: t('queue.clearTitle', 'Remove every song?'),
+    message: t('queue.clearMessage', 'All songs leave this playlist, for everyone. The songs stay in the library.'),
+    confirmLabel: t('queue.clearConfirm', 'Remove all'),
+    danger: true,
+    returnFocus,
+  });
+  if (!yes || state.playlistId !== playlistId) return;
   socket.emit('queue:clear', { playlistId: state.playlistId as string });
 }
 
@@ -141,14 +165,15 @@ function audioExtension(contentType: string, disposition: string | null) {
   return AUDIO_EXTENSIONS[type] || 'm4a';
 }
 
+export const isDownloadingPlaylist = () => playlistDownloadActive;
+
 export async function downloadPlaylist() {
   if (playlistDownloadActive) { cancelPlaylistDownload(); return; }
 
   const songs = (state.queue || []).filter(s => s && s.url);
-  if (!songs.length) { showToast('Queue is empty', 'error'); return; }
+  if (!songs.length) { showToast(t('landing.emptyPlaylist', 'This playlist has no songs yet'), 'info'); return; }
 
   playlistDownloadActive = true;
-  if (elements.downloadQueueBtn) elements.downloadQueueBtn.classList.add('active');
 
   const width = String(songs.length).length;
   let ok = 0, failed = 0;
@@ -188,7 +213,6 @@ export async function downloadPlaylist() {
   const wasCancelled = !playlistDownloadActive;
   playlistDownloadActive = false;
   playlistDownloadController = null;
-  if (elements.downloadQueueBtn) elements.downloadQueueBtn.classList.remove('active');
   setTimeout(hideDownloadProgress, 1200);
 
   if (wasCancelled) showToast(`Download cancelled — ${ok} saved`, 'info');
@@ -249,7 +273,8 @@ export function playSongAt(index: number) {
     if (!player.isPlaying) player.play();
     return;
   }
-  player.playFrom(viewedContext(), state.queue, index);
+  const songs = inShownOrder(state.playlistId, state.queue);
+  player.playFrom(viewedContext(), songs, songs.findIndex((s) => s.id === song.id));
 }
 
 // Focus a row by song, rendering it (and scrolling to it) if it is outside the window.
@@ -262,21 +287,29 @@ function focusRow(songId: string, selector?: string | null, { scroll = true }: {
   target.focus({ preventScroll: true });
 }
 
-// Edit mode on/off: header button, toolbar, rows.
+// Edit mode on/off: header button, tools, rows.
 function applyEditMode(on: boolean) {
   sendPendingMove();
   const btn = elements.editQueueBtn;
   if (btn) {
-    btn.textContent = on ? t('queue.done', 'Done') : t('queue.edit', 'Edit');
+    syncEditButton();
     btn.classList.toggle('btn-solid', on);
     btn.classList.toggle('theme-primary', on);
     btn.classList.toggle('btn', !on);
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
   elements.queueList.classList.toggle('is-editing', on);
-  if (elements.clearQueueBtn) elements.clearQueueBtn.hidden = !on;
-  if (elements.queueSortSelect) elements.queueSortSelect.disabled = on;
+  // The playlist's own order, all of it: that is what gets reordered.
+  if (on) tools?.clear();
+  tools?.disable(on);
+  tools?.refresh();
   updateQueue();
+}
+
+function syncEditButton() {
+  const on = isEditMode();
+  elements.editQueueBtn.textContent = on ? t('queue.done', 'Done') : t('queue.edit', 'Edit');
+  elements.editQueueBtn.title = on ? '' : t('queue.editHint', 'Reorder or remove songs');
 }
 
 export function toggleEditMode() {
@@ -299,35 +332,37 @@ export function setupQueueInteractions() {
     if (!song) return null;
     const page = { playlistId: state.playlistId, queuePlaylistId: state.queuePlaylistId, canEdit: state.canEdit };
     const removable = canRemoveFromPlaylist({ context: 'playlist', entryId: song.id }, page);
-    return { url: song.url, title: song.title, onRemove: removable ? () => removeSongById(song.id, page.playlistId) : undefined };
+    const parts = songParts(song);
+    return { url: song.url, title: parts.title, artist: parts.artist, onRemove: removable ? () => removeSongById(song.id, page.playlistId) : undefined };
   });
   onEditModeChange(applyEditMode);
-  player.on('state', refreshPlayingCell);
-  if (elements.editQueueBtn) {
-    elements.editQueueBtn.textContent = t('queue.edit', 'Edit');
-    elements.editQueueBtn.addEventListener('click', toggleEditMode);
-  }
-  if (elements.clearQueueBtn) elements.clearQueueBtn.hidden = true;
+  player.on('state', () => { paintPlaying(listView(), isCurrentRow); syncPlay(); });
+  syncEditButton();
+  elements.editQueueBtn.addEventListener('click', toggleEditMode);
+  window.addEventListener('languageChanged', syncEditButton);
+  for (const id of ['playlist-play', 'playlist-bar-play']) byId(id).addEventListener('click', pressPlay);
+  byId('add-songs-btn').addEventListener('click', () => document.dispatchEvent(new CustomEvent('app:focus-search')));
+  setupPageBar(list.closest('.playlist-body') as HTMLElement);
+  byId('queue-head').addEventListener('click', (e) => {
+    const head = (e.target as HTMLElement).closest<HTMLElement>('[data-sort]');
+    if (!head || isEditMode()) return;
+    const key = head.dataset.sort as SortKey;
+    setSort(cycleSort(shownSort(), key));
+    byId('queue-head').querySelector<HTMLElement>(`[data-sort="${key}"]`)?.focus({ preventScroll: true });
+  });
 
   const rowIndex = (row: HTMLElement) => parseInt(row.dataset.index as string, 10);
 
   list.addEventListener('click', (e) => {
-    // The empty playlist's "Find songs": the global search, adding here (search.ts).
-    if ((e.target as HTMLElement).closest('[data-search-focus]')) { document.dispatchEvent(new CustomEvent('app:focus-search')); return; }
-    const row = (e.target as HTMLElement).closest<HTMLElement>('.queue-item[data-index]');
-    if (!row) return;
-    const remove = (e.target as HTMLElement).closest('.queue-item-remove');
-    if (remove) { removeSong(rowIndex(row)); return; }
-    if ((e.target as HTMLElement).closest('.queue-item-play')) {
-      if (row.classList.contains('playing') && player.isPlaying) player.pause();
-      else playSongAt(rowIndex(row));
-      return;
-    }
-    // Buttons (⋮, broken report, handle) and links do their own thing.
-    if ((e.target as HTMLElement).closest('button, a[href], input, select, textarea')) return;
-    if (isEditMode()) return;
-    playSongAt(rowIndex(row));
+    const target = e.target as HTMLElement;
+    // The empty playlist's "Add songs": the global search, adding here (search.ts).
+    if (target.closest('[data-search-focus]')) { document.dispatchEvent(new CustomEvent('app:focus-search')); return; }
+    if (target.closest('.list-clear')) { tools?.clear(); updateQueue({ anchor: false }); return; }
+    const remove = target.closest('.queue-item-remove');
+    const row = target.closest<HTMLElement>('.queue-item[data-index]');
+    if (remove && row) removeSong(rowIndex(row));
   });
+  bindSongTable({ list, view: listView, play: playSongAt, before: () => (isEditMode() ? null : tools?.query ? tools.input : null), inert: isEditMode });
 
   list.addEventListener('keydown', (e) => {
     const row = (e.target as HTMLElement).closest<HTMLElement>('.queue-item[data-index]');
@@ -335,12 +370,7 @@ export function setupQueueInteractions() {
     const index = rowIndex(row);
     const onRow = e.target === row;
     const onHandle = !!(e.target as HTMLElement).closest('.queue-item-handle');
-    // Arrows, Home / End and Page keys walk the whole list, rendered or not.
-    if (onRow && !e.altKey && moveFocus(row, e)) { e.preventDefault(); return; }
-    if (!isEditMode()) {
-      if (onRow && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); playSongAt(index); }
-      return;
-    }
+    if (!isEditMode() || e.defaultPrevented) return; // walking and playing: bindSongTable
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && (onHandle || e.altKey)) {
       e.preventDefault();
       const to = index + (e.key === 'ArrowUp' ? -1 : 1);
@@ -372,20 +402,6 @@ function moveShownSong(song: QueueEntry, target: QueueEntry) {
   moveSong(state.queue.findIndex((s) => s.id === song.id), state.queue.findIndex((s) => s.id === target.id));
 }
 
-function moveFocus(row: HTMLElement, e: KeyboardEvent) {
-  const view = listView();
-  const pos = view.positionOf(row);
-  const steps: Record<string, number> = { ArrowDown: 1, ArrowUp: -1, PageDown: view.pageSize, PageUp: -view.pageSize };
-  let to: number;
-  if (e.key in steps) to = pos + steps[e.key];
-  else if (e.key === 'Home') to = 0;
-  else if (e.key === 'End') to = shown.length - 1;
-  else return false;
-  const song = shown[Math.max(0, Math.min(shown.length - 1, to))];
-  if (song) focusRow(song.song.id);
-  return true;
-}
-
 // The player bar's song opens its playlist: show the song that is playing, which
 // may be thousands of rows down. Waits here for the queue if it is still loading.
 function revealPlaying() {
@@ -396,18 +412,16 @@ function revealPlaying() {
   if (pos >= 0) listView().scrollToIndex(pos, { align: 'center' });
 }
 
-function getDownloadStatusHtml(downloadInfo: DownloadState | undefined) {
-  if (!downloadInfo) return { icon: '', badge: '', progressBar: '' };
-  const status = downloadInfo.status;
-  const percent = downloadInfo.percent || 0;
-  let icon = '', badge = '', progressBar = '';
-  switch (status) {
-    case 'pending': icon = '<span class="queue-item-status pending" title="Pending download">⏳</span>'; badge = '<span class="badge badge-subtle theme-secondary queue-item-badge pending">pending</span>'; break;
-    case 'downloading': icon = '<span class="queue-item-status downloading" title="Downloading">📥</span>'; badge = `<span class="badge badge-subtle theme-primary queue-item-badge downloading"><span class="queue-item-percent">${percent}%</span></span>`; progressBar = `<div class="progress queue-item-progress" role="progressbar" aria-label="Download progress"><div class="progress-bar queue-item-progress-bar" style="width: ${percent}%"></div></div>`; break;
-    case 'ready': icon = '<span class="queue-item-status ready" title="Ready">✓</span>'; break;
-    case 'unavailable': icon = '<span class="queue-item-status unavailable" title="Not in the library yet">⏳</span>'; badge = '<span class="badge badge-subtle theme-warning queue-item-badge pending" title="Not in the library yet — it will play once someone uploads it">not in library</span>'; break;
+// What a song's download says about its row: a badge, a bar while it comes in.
+function downloadHtml(info: DownloadState | undefined): { badge: string; bar: string; away: boolean } {
+  const badge = (theme: string, text: string, title = '') => `<span class="badge badge-subtle ${theme} queue-item-badge"${title ? ` title="${escapeHtml(title)}"` : ''}>${text}</span>`;
+  const percent = info ? info.percent || 0 : 0;
+  switch (info?.status) {
+    case 'pending': return { badge: badge('theme-secondary', escapeHtml(t('queue.statusPending', 'waiting'))), bar: '', away: true };
+    case 'downloading': return { badge: badge('theme-primary', `<span class="queue-item-percent">${percent}%</span>`), bar: `<div class="progress queue-item-progress" role="progressbar" aria-label="${escapeHtml(t('queue.downloading', 'Downloading...'))}"><div class="progress-bar queue-item-progress-bar" style="width: ${percent}%"></div></div>`, away: true };
+    case 'unavailable': return { badge: badge('theme-secondary', escapeHtml(t('queue.statusMissing', 'not in the library')), t('queue.statusMissingHint', 'It plays once someone uploads it')), bar: '', away: true };
+    default: return { badge: '', bar: '', away: false };
   }
-  return { icon, badge, progressBar };
 }
 
 function getListenersForSong(songTitle: string) {
@@ -427,37 +441,6 @@ function getQueueListenersHtml(songTitle: string) {
 
 const DRAG_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 15h18v-2H3v2zm0 4h18v-2H3v2zm0-8h18V9H3v2zm0-6v2h18V5H3z"/></svg>';
 const REMOVE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 11v2h10v-2H7zm5-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg>';
-const SEARCH_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>';
-const NOTE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>';
-
-const PLAY_PATH = 'M8 5v14l11-7z';
-const PAUSE_PATH = 'M6 19h4V5H6v14zm8-14v14h4V5h-4z';
-const EQ_HTML = '<span class="person-eq queue-item-eq" aria-hidden="true"><i></i><i></i><i></i></span>';
-
-// The # cell: the position, which becomes a play (or pause) button on hover and
-// focus. The song playing right now shows the equaliser instead of its number.
-export function playCellHtml(position: number | string, isPlaying: boolean) {
-  const sounding = isPlaying && player.isPlaying;
-  return (sounding ? EQ_HTML : `<span class="queue-item-pos">${position}</span>`)
-    + `<svg class="queue-item-glyph" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${sounding ? PAUSE_PATH : PLAY_PATH}"/></svg>`;
-}
-
-export function playCellLabel(title: string, sounding: boolean) {
-  return sounding ? t('queue.pauseNamed', `Pause ${title}`, { title }) : t('queue.playNamed', `Play ${title}`, { title });
-}
-
-// Play and pause change only the playing row's # cell: a re-render would close
-// an open song menu.
-function refreshPlayingCell() {
-  const btn = elements.queueList.querySelector<HTMLElement>('.queue-item.playing .queue-item-play');
-  if (!btn) return;
-  // queueRowHtml writes both data attributes on every play button.
-  btn.innerHTML = playCellHtml(btn.dataset.position as string, true);
-  const label = playCellLabel(btn.dataset.title as string, player.isPlaying);
-  btn.setAttribute('aria-label', label);
-  btn.setAttribute('title', label);
-}
-
 const addedLocale = () => (window.i18n && window.i18n.getLanguage && window.i18n.getLanguage()) || undefined;
 
 // A queue:update during a drag waits until the drop.
@@ -480,149 +463,154 @@ function listView(): VirtualList {
     view = createVirtualList({
       list: elements.queueList,
       scroller,
-      stickyTop: () => maybeById('queue-head')?.offsetHeight || 0,
+      stickyTop: () => BAR_HEIGHT + (maybeById('queue-head')?.offsetHeight || 0),
       onRender: () => { if (applyDragShift) applyDragShift(); },
     });
   }
   return view;
 }
 
+// Is this playlist the one the player plays from?
+const isContext = () => !!player.track && !!player.context && (player.context as { playlistId?: string }).playlistId === state.playlistId;
+const isCurrentRow = (index: number) => isContext() && !!state.queue[index] && state.queue[index].id === (player.track as Track).id;
+
 function queueRowHtml(pos: number) {
   const { song, index, number } = shown[pos];
   const editing = isEditMode();
-  const isContextOnScreen = !!player.context && (player.context as { playlistId?: string }).playlistId === state.playlistId;
-  const thumbUrl = song.id ? getCoverUrl(song.id, song.thumbnail) : sanitizeUrl(song.thumbnail);
-  const downloadHtml = getDownloadStatusHtml(state.downloadStatus[song.url]);
-  const isPlaying = isContextOnScreen && !!player.track && player.track.id === song.id;
-  const title = escapeHtml(song.title);
-  const listenersHtml = editing ? '' : getQueueListenersHtml(song.title);
-  const handle = editing ? `<button class="btn-text theme-secondary btn-icon btn-sm queue-item-handle" type="button" aria-label="Move ${title} (drag, or press up / down)" title="Drag to reorder (or focus and press ↑ / ↓)">${DRAG_ICON}</button>` : '';
   const parts = songParts(song);
-  const shownTitle = escapeHtml(parts.title);
-  const artist = escapeHtml(parts.artist);
-  const addedBy = escapeHtml(addedByLabel(song.addedBy));
+  const title = escapeHtml(song.title);
+  const download = downloadHtml(state.downloadStatus[song.url]);
+  const addedBy = addedByLabel(song.addedBy);
   const addedOn = addedDateLabel(song.addedAt, addedLocale());
-  const duration = song.duration ? formatDuration(song.duration) : '';
-  const hiddenLabel = (key: string, fallback: string) => `<span class="visually-hidden">${escapeHtml(t(key, fallback))}: </span>`;
-  const playLabel = escapeHtml(playCellLabel(song.title, isPlaying && player.isPlaying));
-  const numCell = editing ? handle : `<button class="btn-text theme-secondary btn-icon btn-sm queue-item-play" type="button" data-position="${number}" data-title="${title}" aria-label="${playLabel}" title="${playLabel}">${playCellHtml(number, isPlaying)}</button>`;
-  const remove = editing ? `<button class="btn-text theme-danger btn-icon btn-sm queue-item-remove" type="button" aria-label="Remove ${title}" title="Remove from playlist">${REMOVE_ICON}</button>` : '';
-  return `<li class="list-group-item ${editing ? '' : 'list-group-item-action '}queue-item${isPlaying ? ' playing' : ''}${isUnplayable(song) ? ' is-unplayable' : ''}${pos === shown.length - 1 ? ' queue-item-last' : ''}" data-index="${index}" data-song-id="${escapeHtml(song.id)}" data-url="${escapeHtml(song.url)}" tabindex="0"${isPlaying ? ' aria-current="true"' : ''}>`
-    + `<div class="queue-item-num${editing ? ' is-editing' : ''}">${numCell}</div>`
-    + `<div class="queue-item-main">`
-    + `<div class="app-thumb queue-item-thumb">${thumbUrl ? `<img src="${escapeHtml(thumbUrl)}" alt="">` : NOTE_ICON}${downloadHtml.icon}</div>`
-    + `<div class="queue-item-info"><div class="d-flex align-items-center gap-1 min-w-0"><div class="queue-item-title" title="${title}">${shownTitle}</div>${reportIconHtml(reportsFor({ url: song.url }))}</div><div class="queue-item-meta">${artist ? `<span class="queue-item-artist">${artist}</span>` : ''}<span class="queue-item-compact queue-item-duration">${duration}</span>${addedBy ? `<span class="queue-item-compact queue-item-added-by">${addedBy}</span>` : ''}${downloadHtml.badge}${unplayableBadgeHtml(song)}</div>${downloadHtml.progressBar}</div>`
-    + listenersHtml
-    + `</div>`
-    + `<div class="queue-col-by queue-cell" title="${addedBy}">${addedBy ? hiddenLabel('queue.colAddedBy', 'Added by') + addedBy : ''}</div>`
-    + `<div class="queue-col-date queue-cell" title="${addedOn ? escapeHtml(new Date(Number(song.addedAt)).toLocaleString(addedLocale())) : ''}">${addedOn ? hiddenLabel('queue.colAdded', 'Added') + escapeHtml(addedOn) : ''}</div>`
-    + `<div class="queue-col-dur queue-cell">${duration}</div>`
-    + `<div class="queue-item-actions">${remove}${editing ? '' : songMenuButtonHtml(song.title)}</div></li>`;
+  const moveLabel = escapeHtml(t('queue.moveNamed', 'Move {title} (drag, or press up / down)', { title: song.title }).replace('{title}', song.title));
+  const removeLabel = escapeHtml(t('queue.removeNamed', 'Remove {title}', { title: song.title }).replace('{title}', song.title));
+  return songRowHtml({
+    index,
+    number,
+    title: parts.title,
+    fullTitle: song.title,
+    artist: parts.artist,
+    cover: song,
+    duration: song.duration,
+    playing: isCurrentRow(index),
+    unplayable: isUnplayable(song),
+    cls: download.away ? 'is-away' : '',
+    addedBy,
+    addedOn,
+    addedTitle: addedOn ? new Date(Number(song.addedAt)).toLocaleString(addedLocale()) : '',
+    titleExtra: reportIconHtml(reportsFor({ url: song.url })),
+    badges: (addedBy ? `<span class="queue-item-compact queue-item-added-by">${escapeHtml(addedBy)}</span>` : '') + download.badge + unplayableBadgeHtml(song),
+    below: download.bar,
+    aside: editing ? '' : getQueueListenersHtml(song.title),
+    handle: editing ? `<button class="btn-text theme-secondary btn-icon btn-sm queue-item-handle" type="button" aria-label="${moveLabel}" title="${escapeHtml(t('queue.moveHint', 'Drag to reorder (or focus and press ↑ / ↓)'))}">${DRAG_ICON}</button>` : undefined,
+    actions: editing ? `<button class="btn-text theme-danger btn-icon btn-sm queue-item-remove" type="button" aria-label="${removeLabel}" title="${escapeHtml(t('songMenu.removeFromPlaylist', 'Remove from playlist'))}">${REMOVE_ICON}</button>` : songMenuButtonHtml(title ? song.title : ''),
+    attrs: `data-song-id="${escapeHtml(song.id)}" data-url="${escapeHtml(song.url)}"`,
+  });
 }
 
-function emptyRowHtml(title: string, hint: string, extra = '') {
-  return `<li class="list-group-item app-empty queue-empty"><p class="mb-1">${escapeHtml(title)}</p><p class="fs-sm mb-0 hint">${escapeHtml(hint)}</p>${extra}</li>`;
-}
-
-// An empty playlist: editors are pointed at the search (the top bar, Ctrl+K; it
-// adds to this playlist when started here), with a button for touch and phones.
-const isMac = () => /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent || '');
+// An empty playlist: editors get Add songs (the search, adding here).
 function emptyQueueHtml() {
-  if (!state.canEdit) return emptyRowHtml(t('queue.empty', 'Queue is empty'), t('queue.emptyHintReadOnly', 'Nothing in this playlist yet'));
-  const key = isMac() ? '⌘K' : 'Ctrl K';
-  const hint = window.matchMedia('(pointer: coarse), (width < 768px)').matches
-    ? t('queue.emptyHintTouch', 'Find songs with the search to add them here.')
-    : t('queue.emptyHintSearch', 'Search for songs above ({key}) to add them here.', { key });
-  return emptyRowHtml(t('queue.empty', 'Queue is empty'), hint,
-    `<button type="button" class="btn btn-sm mt-4 queue-empty-search" data-search-focus>${SEARCH_ICON}<span>${escapeHtml(t('queue.findSongs', 'Find songs'))}</span></button>`);
+  if (!state.canEdit) return emptyRowHtml(t('queue.emptyReadOnly', 'Nothing here yet'));
+  return emptyRowHtml(t('queue.empty', 'This playlist is empty.'),
+    `<button type="button" class="btn queue-empty-search" data-search-focus>${escapeHtml(t('playlist.addSongs', 'Add songs'))}</button>`);
 }
 
-// The stats strip above the table, always over the whole playlist (the page holds
-// every entry; only the rows are windowed), whatever the filter shows.
-export function statsHtml(songs: readonly StatsSong[]) {
-  const number = (n: number) => `<b>${escapeHtml(new Intl.NumberFormat(addedLocale()).format(n))}</b>`;
-  const item = (html: string, title = '') => `<li${title ? ` title="${escapeHtml(title)}"` : ''}>${html}</li>`;
-  const name = (value: string) => `<b class="playlist-stat-name">${escapeHtml(value)}</b>`;
+const numberText = (n: number) => new Intl.NumberFormat(addedLocale()).format(n);
+const fill = (text: string, vars: Record<string, string>) => text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? vars[k] : m));
+
+/** "320 songs" in the page's language. */
+export const songCountLabel = (n: number): string => (n === 1
+  ? fill(t('stats.songOne', '{n} song', { n: numberText(1) }), { n: numberText(1) })
+  : fill(t('stats.songMany', '{n} songs', { n: numberText(n) }), { n: numberText(n) }));
+
+/** The facts about a list of songs, each as text, or null when there is nothing to say (playlist-stats.ts). */
+export function songFacts(songs: readonly StatsSong[]) {
   const stats = playlistStats(songs);
-  const items = [item(stats.songs === 1
-    ? t('stats.songOne', '{n} song', { n: number(1) })
-    : t('stats.songMany', '{n} songs', { n: number(stats.songs) }))];
+  let length: string | null = null;
+  let lengthTitle = '';
   if (stats.lengthKnown) {
     const { hours, minutes, seconds } = lengthParts(stats.totalSeconds);
-    const replacements = { h: number(hours), m: number(minutes), s: number(seconds) };
-    let length;
-    if (hours && minutes) length = t('stats.lengthHoursMinutes', '{h} h {m} min', replacements);
-    else if (hours) length = t('stats.lengthHours', '{h} h', replacements);
-    else if (minutes || !seconds) length = t('stats.lengthMinutes', '{m} min', replacements);
-    else length = t('stats.lengthSeconds', '{s} sec', replacements);
-    items.push(stats.lengthPartial
-      ? item(t('stats.about', 'about {length}', { length }), t('stats.aboutTitle', 'Length known for {known} of {total} songs', { known: stats.timed, total: stats.songs }))
-      : item(length));
+    const vars = { h: numberText(hours), m: numberText(minutes), s: numberText(seconds) };
+    if (hours && minutes) length = fill(t('stats.lengthHoursMinutes', '{h} h {m} min', vars), vars);
+    else if (hours) length = fill(t('stats.lengthHours', '{h} h', vars), vars);
+    else if (minutes || !seconds) length = fill(t('stats.lengthMinutes', '{m} min', vars), vars);
+    else length = fill(t('stats.lengthSeconds', '{s} sec', vars), vars);
+    if (stats.lengthPartial) {
+      length = fill(t('stats.about', 'about {length}', { length }), { length });
+      const v = { known: numberText(stats.timed), total: numberText(stats.songs) };
+      lengthTitle = fill(t('stats.aboutTitle', 'Length known for {known} of {total} songs', v), v);
+    }
   }
-  if (stats.artists) items.push(item(stats.artists === 1
-    ? t('stats.artistOne', '{n} artist', { n: number(1) })
-    : t('stats.artistMany', '{n} artists', { n: number(stats.artists) })));
-  if (stats.topArtist) items.push(item(
-    t('stats.topArtist', 'Top artist: {name} ({n})', { name: name(stats.topArtist.name), n: number(stats.topArtist.count) }),
-    stats.topArtist.name));
-  if (stats.topAdder) items.push(item(
-    t('stats.topAdder', 'Most added by: {name} ({n})', { name: name(stats.topAdder.name), n: number(stats.topAdder.count) }),
-    stats.topAdder.name));
-  return items.join('');
+  const named = (key: string, text: string, top: { name: string; count: number } | null) => {
+    if (!top) return null;
+    const v = { name: top.name, n: numberText(top.count) };
+    return fill(t(key, text, v), v);
+  };
+  const n = numberText(stats.artists);
+  return {
+    songs: songCountLabel(stats.songs),
+    length,
+    lengthTitle,
+    artists: stats.artists ? fill(stats.artists === 1 ? t('stats.artistOne', '{n} artist', { n }) : t('stats.artistMany', '{n} artists', { n }), { n }) : null,
+    topArtist: named('stats.topArtist', 'Top artist: {name} ({n})', stats.topArtist),
+    topAdder: named('stats.topAdder', 'Most added by: {name} ({n})', stats.topAdder),
+  };
 }
 
-// The playlist page's stats, folded into the header's muted line as plain text:
-// "11 songs · 48 min · 11 artists · Top artist: …". The same facts as the
-// strip (statsHtml) on Radio and the artist pages; a part with more to say
-// keeps its own title.
-export function statsTextHtml(songs: readonly StatsSong[]) {
-  const number = (n: number) => escapeHtml(new Intl.NumberFormat(addedLocale()).format(n));
-  const part = (text: string, title = '') => `<span${title ? ` title="${escapeHtml(title)}"` : ''}>${text}</span>`;
-  const stats = playlistStats(songs);
-  const parts = [part(stats.songs === 1
-    ? t('stats.songOne', '{n} song', { n: number(1) })
-    : t('stats.songMany', '{n} songs', { n: number(stats.songs) }))];
-  if (stats.lengthKnown) {
-    const { hours, minutes, seconds } = lengthParts(stats.totalSeconds);
-    const replacements = { h: number(hours), m: number(minutes), s: number(seconds) };
-    let length;
-    if (hours && minutes) length = t('stats.lengthHoursMinutes', '{h} h {m} min', replacements);
-    else if (hours) length = t('stats.lengthHours', '{h} h', replacements);
-    else if (minutes || !seconds) length = t('stats.lengthMinutes', '{m} min', replacements);
-    else length = t('stats.lengthSeconds', '{s} sec', replacements);
-    parts.push(stats.lengthPartial
-      ? part(t('stats.about', 'about {length}', { length }), t('stats.aboutTitle', 'Length known for {known} of {total} songs', { known: stats.timed, total: stats.songs }))
-      : part(length));
-  }
-  if (stats.artists) parts.push(part(stats.artists === 1
-    ? t('stats.artistOne', '{n} artist', { n: number(1) })
-    : t('stats.artistMany', '{n} artists', { n: number(stats.artists) })));
-  if (stats.topArtist) parts.push(part(t('stats.topArtist', 'Top artist: {name} ({n})', { name: escapeHtml(stats.topArtist.name), n: number(stats.topArtist.count) })));
-  if (stats.topAdder) parts.push(part(t('stats.topAdder', 'Most added by: {name} ({n})', { name: escapeHtml(stats.topAdder.name), n: number(stats.topAdder.count) })));
-  return parts.join(' · ');
+/** "320 songs · 16 h 51 min", for a page's facts line (text, not markup). */
+export function songsAndLength(songs: readonly StatsSong[]): { text: string; title: string } {
+  const f = songFacts(songs);
+  return { text: [f.songs, f.length].filter(Boolean).join(' · '), title: f.lengthTitle };
 }
 
 function renderStats() {
   const el = maybeById('playlist-stats');
   if (!el) return;
-  // Off the playlist page there is nothing to count.
-  const html = state.playlistId ? statsTextHtml(state.queue) : '';
-  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
-  syncPlaylistMeta();
+  // Off the playlist page there is nothing to count; until the songs are here, nothing to say.
+  const facts = state.playlistId && state.queuePlaylistId === state.playlistId ? songsAndLength(state.queue) : { text: '', title: '' };
+  if (el.textContent !== facts.text) el.textContent = facts.text;
+  el.title = facts.title;
 }
 
-// The header's muted line is one truncated line: its title holds all of it.
-// The " · " between owner, stats and listeners is drawn by app.css.
-export function syncPlaylistMeta() {
-  const line = maybeById('playlist-meta-text');
-  if (!line) return;
-  const text = [...line.children as HTMLCollectionOf<HTMLElement>].filter((el) => !el.hidden && el.textContent.trim()).map((el) => el.textContent.trim()).join(' · ');
-  if (line.title !== text) line.title = text;
+/** ⋮ ▸ Playlist details: everything there is to say, one fact a line. */
+export function playlistDetailLines(): string[] {
+  const f = songFacts(state.queue);
+  return [f.songs, f.length && f.lengthTitle ? `${f.length} (${f.lengthTitle})` : f.length, f.artists, f.topArtist, f.topAdder].filter((s): s is string => !!s);
 }
 
-function filterQuery() {
-  const input = maybeById<HTMLInputElement>('queue-search-input');
-  return input ? toLower(input.value).trim() : '';
+// ------------------------------------------------------------ search and sort
+
+let tools: ListTools | null = null;
+// Edit mode works on the playlist's own order.
+const shownSort = (): Sort => (isEditMode() ? CUSTOM : sortOf(state.playlistId));
+
+// What plays follows what is shown: the playlist on air takes the new order too.
+function setSort(sort: Sort) {
+  if (!state.playlistId) return;
+  saveSort(state.playlistId, sort);
+  player.updateQueue(state.playlistId, sortQueue(state.queue, sort));
+  tools?.refresh();
+  updateQueue({ anchor: false });
+}
+
+// The folded text a song is searched in, made once per song.
+const haystacks = new WeakMap<QueueEntry, string>();
+function haystackOf(song: QueueEntry): string {
+  let hay = haystacks.get(song);
+  if (hay === undefined) { hay = foldText(`${song.title || ''} ${song.artistName || ''} ${addedByLabel(song.addedBy)}`); haystacks.set(song, hay); }
+  return hay;
+}
+
+/** The page's Play: this playlist's own pause, resume, or a start from the top. */
+function pressPlay() {
+  if (isContext()) player.toggle();
+  else playViewedFromTop();
+}
+
+function syncPlay() {
+  if (!state.playlistId) return;
+  const sounding = isContext() && player.isPlaying;
+  syncPlayButtons(['playlist-play', 'playlist-bar-play'], { sounding, disabled: !state.queue.length, play: t('player.play', 'Play'), pause: t('player.pause', 'Pause') });
 }
 
 export function updateQueue({ anchor = true }: { anchor?: boolean } = {}) {
@@ -631,18 +619,20 @@ export function updateQueue({ anchor = true }: { anchor?: boolean } = {}) {
   refreshLibraryAddButtons();
   refreshPlayerBar();
   renderStats();
-  const head = maybeById('queue-head');
-  if (head) head.hidden = state.queue.length === 0;
-  const editing = isEditMode();
-  const songsWithIndices = state.queue.map((song, index) => ({ song, index }));
-  const visibleSongs = songsWithIndices;
-  // Edit mode always shows the real order (that is what gets reordered).
-  if (!editing && state.queueSort === 'newest') visibleSongs.sort((a, b) => (b.song.addedAt || 0) - (a.song.addedAt || 0));
-  else if (!editing && state.queueSort === 'oldest') visibleSongs.sort((a, b) => (a.song.addedAt || 0) - (b.song.addedAt || 0));
-  // A filtered row keeps its number.
-  const query = filterQuery();
-  const numbered = visibleSongs.map((entry, at) => ({ ...entry, number: at + 1 }));
-  const next = query ? numbered.filter(({ song }) => toLower(song.title || '').includes(query)) : numbered;
+  syncPlay();
+  const sort = shownSort();
+  const head = byId('queue-head');
+  const headHtml = songHeadHtml(['num', 'title', 'by', 'date', 'dur', 'menu'], isEditMode() ? null : sort);
+  if (head.dataset.html !== headHtml) { head.innerHTML = headHtml; head.dataset.html = headHtml; }
+  // By song: a row knows its place in the playlist's own order (data-index), which moves and removals use.
+  const indexOf = new Map(state.queue.map((song, index) => [song, index]));
+  const numbered = sortQueue(state.queue, sort).map((song, at) => ({ song, index: indexOf.get(song) as number, number: at + 1 }));
+  const words = isEditMode() ? [] : wordsOf(tools?.query);
+  const next = words.length ? numbered.filter(({ song }) => matchesWords(haystackOf(song), words)) : numbered;
+  head.hidden = next.length === 0;
+  tools?.setCount(words.length && state.queue.length
+    ? fill(t('radio.matchCount', '{shown} of {total} songs', { shown: numberText(next.length), total: numberText(state.queue.length) }), { shown: numberText(next.length), total: numberText(state.queue.length) })
+    : '');
   // Keep keyboard focus on the same row (and the same handle / button) across re-renders.
   const active = document.activeElement;
   const focusedRow = active && elements.queueList.contains(active) ? active.closest<HTMLElement>('.queue-item') : null;
@@ -652,8 +642,10 @@ export function updateQueue({ anchor = true }: { anchor?: boolean } = {}) {
     : ['.queue-item-handle', '.queue-item-remove', '.queue-item-play', '.song-menu-btn'].find((sel) => (active as Element).matches(sel)) || null;
   shown = next;
   if (!next.length) {
-    if (state.queue.length === 0) listView().clear(emptyQueueHtml());
-    else listView().clear(emptyRowHtml(t('queue.noMatch', 'No songs match'), t('queue.noMatchHint', 'Try another word, or clear the filter')));
+    if (state.queue.length) listView().clear(noMatchHtml(fill(t('radio.noMatch', 'No songs match “{query}”', { query: (tools?.query || '').trim() }), { query: (tools?.query || '').trim() })));
+    // Not here yet (the queue follows playlist:joined): still boxes, not "empty".
+    else if (state.playlistId && state.queuePlaylistId !== state.playlistId) listView().clear(skeletonListHtml());
+    else listView().clear(emptyQueueHtml());
     return;
   }
   let positions: Map<string, number> | null = null;
@@ -671,9 +663,24 @@ export function updateQueue({ anchor = true }: { anchor?: boolean } = {}) {
 }
 
 export function setupQueueSearch() {
-  const searchInput = maybeById<HTMLInputElement>('queue-search-input');
-  if (!searchInput) return;
-  searchInput.addEventListener('input', () => updateQueue({ anchor: false }));
+  const label = (key: string, text: string) => () => t(key, text);
+  tools = createListTools(byId('queue-tools'), {
+    inputId: 'queue-search-input',
+    placeholder: label('queue.searchLabel', 'Search in playlist'),
+    onSearch: () => updateQueue({ anchor: false }),
+    toList: () => listView().scrollToIndex(0)?.focus({ preventScroll: true }),
+    getSort: shownSort,
+    onSort: setSort,
+    sorts: [
+      { key: 'custom', label: label('sort.custom', 'Custom order') },
+      { key: 'title', label: label('sort.title', 'Title') },
+      { key: 'artist', label: label('sort.artist', 'Artist') },
+      { key: 'addedBy', label: label('sort.addedBy', 'Added by') },
+      { key: 'addedAt', label: label('sort.addedAt', 'Date added') },
+      { key: 'duration', label: label('sort.duration', 'Time') },
+    ],
+  });
+  window.addEventListener('languageChanged', () => { if (state.playlistId) updateQueue(); });
 }
 
 // The playlist header's listener count. Who is listening and what they play
@@ -681,13 +688,15 @@ export function setupQueueSearch() {
 export function updateListeners() {
   const listenerWord = state.listeners.length !== 1 ? t('playlist.listeners', 'listeners') : t('playlist.listener', 'listener');
   elements.userCount.textContent = `${state.listeners.length} ${listenerWord}`;
-  syncPlaylistMeta();
 }
 
 // Clear the playlist page's lists (switching or leaving a playlist page). The full
 // player follows player.ts and is left alone.
 export function resetPlaylistUI() {
   setEditMode(false);
+  tools?.clear();
+  tools?.refresh();
+  byId('queue-list').closest('.playlist-body')?.scrollTo({ top: 0 });
   updateQueue();
   updateListeners();
 }

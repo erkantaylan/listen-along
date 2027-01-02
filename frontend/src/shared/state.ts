@@ -148,7 +148,6 @@ export interface AppState {
   volume: number;
   isMuted: boolean;
   volumeBeforeMute: number;
-  queueSort: string;
   revealPlayingIn: string | null;
   listeningAlong: boolean;
   playRequested: boolean;
@@ -185,7 +184,6 @@ export const state: AppState = {
   volume: storageGet(STORAGE_KEYS.VOLUME) !== null ? parseFloat(storageGet(STORAGE_KEYS.VOLUME) as string) : 1,
   isMuted: false,
   volumeBeforeMute: 1,
-  queueSort: storageGet(STORAGE_KEYS.QUEUE_SORT) || 'default',
   revealPlayingIn: null,  // playlist id: bring the current song into view once its queue is here
   listeningAlong: false,  // listen-along.ts drives the player
   playRequested: false,   // the last load was meant to sound (audio.ts playAudioWithUnlock)
@@ -226,13 +224,8 @@ export const elements = {
   nextBtn: byId<HTMLButtonElement>('next-btn'),
   repeatBtn: byId<HTMLButtonElement>('repeat-btn'),
   shuffleBtn: byId<HTMLButtonElement>('shuffle-btn'),
-  navItems: document.querySelectorAll<HTMLElement>('.nav-item'),
-  queueTab: byId('queue-tab'),
   queueList: byId('queue-list'),
-  queueSortSelect: byId<HTMLSelectElement>('queue-sort'),
-  clearQueueBtn: byId<HTMLButtonElement>('clear-queue-btn'),
   editQueueBtn: byId<HTMLButtonElement>('edit-queue-btn'),
-  downloadQueueBtn: byId<HTMLButtonElement>('download-queue-btn'),
   playlistDownloadProgress: byId('playlist-download-progress'),
   pdlLabel: byId('pdl-label'),
   pdlBarFill: byId('pdl-bar-fill'),
@@ -257,7 +250,6 @@ export const elements = {
   usersRejected: byId('users-rejected'),
   usersSearch: byId<HTMLInputElement>('users-search'),
   usersFilter: byId<HTMLSelectElement>('users-filter'),
-  visibilityBadge: byId('playlist-visibility-badge'),
   playlistMenuBtn: byId<HTMLButtonElement>('playlist-menu-btn'),
   playlistOwner: byId('playlist-owner')
 };

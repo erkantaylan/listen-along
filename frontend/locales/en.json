@@ -50,7 +50,10 @@
     "makePrivate": "Make private",
     "makePublic": "Make public",
     "deletePlaylist": "Delete playlist",
-    "notFound": "Playlist not found"
+    "notFound": "Playlist not found",
+    "addSongs": "Add songs",
+    "kindPublic": "Public playlist",
+    "kindPrivate": "Private playlist"
   },
   "player": {
     "noTrackPlaying": "No track playing",
@@ -66,7 +69,12 @@
     "openContext": "Open {name}",
     "fromLibrary": "Music Library",
     "playingElsewhere": "Playing in another tab",
-    "contextClosed": "The playlist you were playing from is no longer available"
+    "contextClosed": "The playlist you were playing from is no longer available",
+    "shuffleOn": "Shuffle on",
+    "shuffleOff": "Shuffle off",
+    "repeatAll": "Repeat all",
+    "repeatOne": "Repeat one",
+    "repeatOff": "Repeat off"
   },
   "playbackMode": {
     "replayAll": "Replay list",
@@ -78,7 +86,6 @@
     "queue": "Queue"
   },
   "stats": {
-    "label": "Playlist stats",
     "songOne": "{n} song",
     "songMany": "{n} songs",
     "lengthHoursMinutes": "{h} h {m} min",
@@ -93,29 +100,36 @@
     "topAdder": "Most added by: {name} ({n})"
   },
   "queue": {
-    "noMatch": "No songs match",
-    "noMatchHint": "Try another word, or clear the filter",
-    "empty": "Queue is empty",
-    "emptyHintReadOnly": "Nothing in this playlist yet",
-    "emptyHintSearch": "Search for songs above ({key}) to add them here.",
-    "emptyHintTouch": "Find songs with the search to add them here.",
-    "findSongs": "Find songs",
+    "empty": "This playlist is empty.",
     "remove": "Remove from queue",
     "downloading": "Downloading...",
     "ready": "Ready",
     "error": "Error",
-    "clearQueue": "Clear queue",
-    "downloadPlaylist": "Download all songs to your device",
     "edit": "Edit",
     "done": "Done",
     "removed": "Removed \"{title}\"",
     "undo": "Undo",
     "colTitle": "Title",
     "colAddedBy": "Added by",
-    "colAdded": "Added",
-    "colDuration": "Duration",
+    "colAdded": "Date added",
+    "colDuration": "Time",
     "playNamed": "Play {title}",
-    "pauseNamed": "Pause {title}"
+    "pauseNamed": "Pause {title}",
+    "colAlbum": "Album",
+    "emptyReadOnly": "Nothing here yet",
+    "added": "Added “{title}”",
+    "clearTitle": "Remove every song?",
+    "clearMessage": "All songs leave this playlist, for everyone. The songs stay in the library.",
+    "clearConfirm": "Remove all",
+    "clearAll": "Remove every song",
+    "editHint": "Reorder or remove songs",
+    "statusPending": "waiting",
+    "statusMissing": "not in the library",
+    "statusMissingHint": "It plays once someone uploads it",
+    "moveNamed": "Move {title} (drag, or press up / down)",
+    "moveHint": "Drag to reorder (or focus and press ↑ / ↓)",
+    "removeNamed": "Remove {title}",
+    "searchLabel": "Search in playlist"
   },
   "dashboard": {
     "diskUsage": "Disk usage",
@@ -240,7 +254,11 @@
     "saving": "Saving…",
     "delete": "Delete",
     "deleting": "Deleting…",
-    "confirmDelete": "Delete “{name}”? It is removed for everyone, permanently."
+    "confirmDelete": "Delete “{name}”? It is removed for everyone, permanently.",
+    "details": "Playlist details",
+    "downloadAll": "Download all",
+    "stopDownload": "Stop downloading",
+    "rename": "Rename"
   },
   "sidebar": {
     "open": "Open playlists",
@@ -311,12 +329,11 @@
     "retry": "Try again",
     "emptyTitle": "No songs to play yet",
     "emptyHint": "Songs land here as soon as they are in the music library.",
-    "statsLabel": "Radio stats",
-    "searchLabel": "Search Radio songs",
     "searchPlaceholder": "Search title, artist or album",
     "matchCount": "{shown} of {total} songs",
     "noMatch": "No songs match “{query}”",
-    "noMatchShort": "No matches"
+    "noMatchShort": "No matches",
+    "allSongs": "All songs"
   },
   "appPage": {
     "title": "Android app",
@@ -369,8 +386,8 @@
     "loadFailed": "Could not load the artists",
     "loadOneFailed": "Could not load this artist",
     "notFound": "No songs by this artist",
-    "statsLabel": "Artist stats",
-    "anArtist": "an artist"
+    "anArtist": "an artist",
+    "searchOne": "Search this artist"
   },
   "activity": {
     "aVideo": "YouTube video",
@@ -663,5 +680,18 @@
     "sleepPlaceholder": "e.g. 20",
     "skip": "Skip silence",
     "skipNote": "Skips the dead air at the start and end of songs (common in uploads of videos). Not while you listen along with someone."
+  },
+  "sort": {
+    "custom": "Custom order",
+    "title": "Title",
+    "artist": "Artist",
+    "addedBy": "Added by",
+    "addedAt": "Date added",
+    "duration": "Time",
+    "name": "Name",
+    "count": "Most songs"
+  },
+  "albums": {
+    "title": "Albums"
   }
 }

@@ -7,6 +7,7 @@ import { escapeHtml, getCoverUrl, sanitizeUrl, showToast, syncRangeFill, t } fro
 import { player } from './player.ts';
 import { refreshPlayerBar } from './player-bar.ts';
 import { clearFailureFor } from './playback-failures.ts';
+import { viewedQueue } from '../features/queue/queue-sort.ts';
 import type { RepeatMode } from './player-queue.ts';
 import type { DownloadProgressPayload, DownloadStatusPayload, Track, UsersUpdatedPayload } from '../shared/types.ts';
 
@@ -47,7 +48,7 @@ export function viewedContext(): { playlistId: string | null; name: string | nul
 // Start the playlist on screen from its first song (shuffle, when on, takes over
 // from the next one). Songs waiting as requests are not in the queue.
 export function playViewedFromTop(): void {
-  if (state.queue.length) player.playFrom(viewedContext(), state.queue, 0);
+  if (state.queue.length) player.playFrom(viewedContext(), viewedQueue(), 0);
   else showToast(t('landing.emptyPlaylist', 'This playlist has no songs yet'), 'info');
 }
 
@@ -83,7 +84,7 @@ export function toggleShuffle(): void {
 export function togglePlayback(): void {
   if (player.track) { player.toggle(); return; }
   if (state.viewPlay) { state.viewPlay(); return; }
-  if (state.playlistId && state.queue.length) player.playFrom(viewedContext(), state.queue, 0);
+  if (state.playlistId && state.queue.length) player.playFrom(viewedContext(), viewedQueue(), 0);
 }
 
 export function playPrevious(): void { player.previous(); }
@@ -122,28 +123,32 @@ export function updatePlayButton(): void {
   const icon = elements.playBtn.querySelector('svg') as SVGSVGElement;
   if (player.isPlaying) {
     icon.innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
-    elements.playBtn.setAttribute('aria-label', 'Pause');
+    elements.playBtn.setAttribute('aria-label', t('player.pause', 'Pause'));
   } else {
     icon.innerHTML = '<path d="M8 5v14l11-7z"/>';
-    elements.playBtn.setAttribute('aria-label', 'Play');
+    elements.playBtn.setAttribute('aria-label', t('player.play', 'Play'));
   }
 }
 
 export function updatePlaybackModeUI(): void {
   const repeatBtn = elements.repeatBtn;
+  const setRepeatLabel = (label: string) => { repeatBtn.setAttribute('aria-label', label); repeatBtn.title = label; };
   repeatBtn.classList.toggle('active', state.repeatMode !== 'off');
   if (state.repeatMode === 'all') {
     repeatBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>';
-    repeatBtn.setAttribute('aria-label', 'Repeat all'); repeatBtn.setAttribute('title', 'Repeat all');
+    setRepeatLabel(t('player.repeatAll', 'Repeat all'));
   } else if (state.repeatMode === 'one') {
     repeatBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/><text x="12" y="16" text-anchor="middle" font-size="9" font-weight="700" fill="currentColor">1</text></svg>';
-    repeatBtn.setAttribute('aria-label', 'Repeat one'); repeatBtn.setAttribute('title', 'Repeat one');
+    setRepeatLabel(t('player.repeatOne', 'Repeat one'));
   } else {
-    repeatBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z"/><path d="M8 8h8v8H8z"/></svg>';
-    repeatBtn.setAttribute('aria-label', 'Repeat off'); repeatBtn.setAttribute('title', 'Repeat off');
+    repeatBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>';
+    setRepeatLabel(t('player.repeatOff', 'Repeat off'));
   }
-  const shuffleBtn = elements.shuffleBtn;
-  shuffleBtn.classList.toggle('active', state.isShuffleEnabled);
-  shuffleBtn.setAttribute('aria-label', state.isShuffleEnabled ? 'Shuffle on' : 'Shuffle off');
-  shuffleBtn.setAttribute('title', state.isShuffleEnabled ? 'Shuffle on' : 'Shuffle off');
+  const shuffle = state.isShuffleEnabled ? t('player.shuffleOn', 'Shuffle on') : t('player.shuffleOff', 'Shuffle off');
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('#shuffle-btn, [data-shuffle]')) {
+    btn.classList.toggle('active', state.isShuffleEnabled);
+    btn.setAttribute('aria-pressed', String(state.isShuffleEnabled));
+    btn.setAttribute('aria-label', shuffle);
+    btn.title = shuffle;
+  }
 }
