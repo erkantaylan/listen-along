@@ -349,6 +349,9 @@ export function closeSearchPage(): void {
   S.open = false;
   clearTimeout(typeTimer);
   S.songSeq++; S.linkSeq++; S.yt.seq++; S.similar.seq++;
+  // The words belong to the search page (Back brings them again, from its address).
+  const input = $<HTMLInputElement>('app-search-input');
+  if (input) { input.value = ''; syncKbd(); }
   document.title = 'listen-along';
 }
 

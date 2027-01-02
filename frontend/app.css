@@ -18,7 +18,7 @@
   /* The page column is a size container: rules about what fits in it use
      @container page, because the sidebar and chat panel take a viewport-sized
      guess out of it. Not the dashboard: it has fixed children of its own. */
-  #landing-view, #playlist-view, #radio-view, #artists-view, #artist-view, #search-view, #profile-view, #app-view, .library-page, .plnav-page-size { container: page / inline-size; }
+  #landing-view, #playlist-view, #radio-view, #artists-view, #artist-view, #search-view, #profile-view, #app-view, .library-page { container: page / inline-size; }
 
   /* With a mouse the page column scrolls instead of the document, so the fixed
      chat panel and player bar never move when a page starts or stops overflowing
