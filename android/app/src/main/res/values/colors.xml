@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- DESIGN.md palette: page background, solid accent, surface. -->
-    <color name="bg">#232528</color>
-    <color name="accent">#557799</color>
+    <!-- DESIGN.md palette: page, accent. -->
+    <color name="bg">#110D0B</color>
+    <color name="accent">#F2A17C</color>
     <color name="launcher_bg">#1D1F22</color>
 </resources>
