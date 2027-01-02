@@ -32,7 +32,7 @@ fun offlineLibrary(
         words.all { it in hay }
     }
     val sorted = when (sort) {
-        SortOrder.RECENT -> hits.sortedByDescending { it.savedAt }
+        SortOrder.RELEVANCE, SortOrder.RECENT -> hits.sortedByDescending { it.savedAt }
         SortOrder.TITLE -> hits.sortedWith(compareBy({ it.title.lowercase() }, { it.artist.lowercase() }))
         SortOrder.ARTIST -> hits.sortedWith(compareBy({ it.artist.lowercase() }, { it.title.lowercase() }))
     }

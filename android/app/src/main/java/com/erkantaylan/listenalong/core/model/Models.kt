@@ -95,6 +95,9 @@ data class Playlist(
      */
     val canEdit: Boolean? = null,
     val pinned: Boolean = false,
+    /** Your own pin (`PUT|DELETE /api/playlists/:id/pin`), and when. */
+    val pinnedByMe: Boolean = false,
+    val pinnedAt: Long? = null,
     val userCount: Int = 0,
     val songCount: Int = 0,
     val createdAt: Long? = null,
@@ -137,6 +140,8 @@ data class PlaylistEntry(
     val url: String? = null,
     val thumbnail: String? = null,
     @SerialName("added_by") val addedBy: String? = null,
+    /** Milliseconds; null for entries from before the server kept it. */
+    @SerialName("added_at") val addedAt: Long? = null,
 ) {
     val playable: Boolean get() = !libraryId.isNullOrBlank()
 
@@ -180,9 +185,15 @@ data class AddSongsSummary(
     val invalid: Int = 0,
 )
 
+/** What became of one song: `added` (with its new entry's id), `already_in_playlist`, `not_in_library`, `invalid`. */
+@Serializable
+data class AddSongResult(val status: String = "", @SerialName("entry_id") val entryId: String? = null)
+
 @Serializable
 data class AddSongsResult(
     val summary: AddSongsSummary = AddSongsSummary(),
+    /** One per song asked for, in order: the entry ids are what Undo removes. */
+    val results: List<AddSongResult> = emptyList(),
     @SerialName("song_count") val songCount: Int = 0,
 )
 
@@ -191,7 +202,37 @@ enum class SortOrder(val param: String, val label: String) {
     RECENT("recent", "Recent"),
     TITLE("title", "Title"),
     ARTIST("artist", "Artist"),
+    /** The Search tab: the server ranks, and folds Turkish letters (the plain sorts do not). Not in a sort menu. */
+    RELEVANCE("relevance", "Best match"),
 }
+
+/** An artist of the library (`GET /api/artists`): everyone a song's credit names. */
+@Serializable
+data class Artist(
+    val key: String,
+    val name: String = "",
+    val count: Int = 0,
+    @SerialName("duration_sec") val durationSec: Double = 0.0,
+    @SerialName("cover_youtube_id") val coverYoutubeId: String? = null,
+)
+
+@Serializable
+data class ArtistList(val artists: List<Artist>)
+
+/** `GET /api/artists/:key/songs`: the artist and their songs, by title. */
+@Serializable
+data class ArtistSongs(
+    val key: String,
+    val name: String = "",
+    @SerialName("cover_youtube_id") val coverYoutubeId: String? = null,
+    val songs: List<Song>,
+) {
+    val artist: Artist get() = Artist(key, name, songs.size, songs.sumOf { it.durationRaw ?: 0.0 }, coverYoutubeId)
+}
+
+/** `GET /api/stations/all/songs`: every song that is not broken, each with its album. */
+@Serializable
+data class StationSongs(val songs: List<Song>)
 
 /** "3:07", or "1:02:45" past the hour. Blank when unknown. */
 fun formatDuration(seconds: Int?): String {

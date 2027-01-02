@@ -66,6 +66,17 @@ interface ListenAlongApi {
 
     suspend fun moveInPlaylist(id: String, entryId: String, position: Int): List<PlaylistEntry>
 
+    /** Pins a playlist for you (or takes the pin off). */
+    suspend fun setPinned(id: String, pinned: Boolean)
+
+    /** Every artist, most songs first. A server from before artists answers 404. */
+    suspend fun artists(): List<com.erkantaylan.listenalong.core.model.Artist>
+
+    suspend fun artistSongs(key: String): com.erkantaylan.listenalong.core.model.ArtistSongs
+
+    /** Radio's songs: the whole library without the broken ones, each with its album. */
+    suspend fun stationSongs(): List<Song>
+
     /** The newest Android release (the update notice). */
     suspend fun appLatest(): com.erkantaylan.listenalong.core.model.AppLatest
 

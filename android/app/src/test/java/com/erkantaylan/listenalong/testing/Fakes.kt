@@ -185,12 +185,18 @@ class FakeApi(override val baseUrl: HttpUrl = TEST_SERVER) : ListenAlongApi {
         val list = entries.getOrPut(id) { mutableListOf() }
         var added = 0
         var already = 0
-        libraryIds.forEach { sid ->
-            if (list.any { it.libraryId == sid }) already++ else {
-                list += entry("$id-e${ids.incrementAndGet()}", sid, title = "Song $sid"); added++
+        val results = libraryIds.map { sid ->
+            if (list.any { it.libraryId == sid }) {
+                already++
+                com.erkantaylan.listenalong.core.model.AddSongResult("already_in_playlist")
+            } else {
+                val e = entry("$id-e${ids.incrementAndGet()}", sid, title = "Song $sid")
+                list += e
+                added++
+                com.erkantaylan.listenalong.core.model.AddSongResult("added", e.entryId)
             }
         }
-        return AddSongsResult(AddSongsSummary(libraryIds.size, added, already), list.size)
+        return AddSongsResult(AddSongsSummary(libraryIds.size, added, already), results, list.size)
     }
 
     override suspend fun removeFromPlaylist(id: String, entryId: String) {
@@ -205,6 +211,33 @@ class FakeApi(override val baseUrl: HttpUrl = TEST_SERVER) : ListenAlongApi {
         list.remove(e)
         list.add(position - 1, e)
         return list.toList()
+    }
+
+    override suspend fun setPinned(id: String, pinned: Boolean) {
+        check("pin:$id:$pinned")
+        val p = playlists[id] ?: throw ApiException(404, "Playlist not found", "NOT_FOUND")
+        playlists[id] = p.copy(pinnedByMe = pinned, pinnedAt = if (pinned) 1L else null)
+    }
+
+    /** Null: this server has no artists / stations yet (404). */
+    var artistList: List<com.erkantaylan.listenalong.core.model.Artist>? = emptyList()
+    val artistSongs = mutableMapOf<String, List<Song>>()
+    var station: List<Song>? = emptyList()
+
+    override suspend fun artists(): List<com.erkantaylan.listenalong.core.model.Artist> {
+        check("artists")
+        return artistList ?: throw ApiException(404, "Not found")
+    }
+
+    override suspend fun artistSongs(key: String): com.erkantaylan.listenalong.core.model.ArtistSongs {
+        check("artistSongs:$key")
+        val songs = artistSongs[key] ?: throw ApiException(404, "Unknown artist")
+        return com.erkantaylan.listenalong.core.model.ArtistSongs(key, artistList.orEmpty().firstOrNull { it.key == key }?.name ?: key, songs = songs)
+    }
+
+    override suspend fun stationSongs(): List<Song> {
+        check("station")
+        return station ?: throw ApiException(404, "Not found")
     }
 
     var latest = com.erkantaylan.listenalong.core.model.AppLatest(available = false, reason = "none")

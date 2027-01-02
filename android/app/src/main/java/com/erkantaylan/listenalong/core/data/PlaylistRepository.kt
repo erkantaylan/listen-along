@@ -176,6 +176,22 @@ class PlaylistRepository(
     suspend fun setVisibility(playlistId: String, visibility: Visibility): Playlist =
         updated(client().updatePlaylist(playlistId, visibility = visibility))
 
+    /** Pins [playlistId] for you; the list shows it at once and is put back if the server refuses. */
+    suspend fun setPinned(playlistId: String, pinned: Boolean) {
+        val client = client()
+        val server = server(client)
+        fun show(on: Boolean) = cache.playlists(server)?.let { cached ->
+            putList(server, cached.value.map { if (it.id == playlistId) it.copy(pinnedByMe = on, pinnedAt = if (on) now() else null) else it })
+        }
+        show(pinned)
+        try {
+            client.setPinned(playlistId, pinned)
+        } catch (e: IOException) {
+            show(!pinned)
+            throw e
+        }
+    }
+
     suspend fun delete(playlistId: String) {
         val client = client()
         client.deletePlaylist(playlistId)

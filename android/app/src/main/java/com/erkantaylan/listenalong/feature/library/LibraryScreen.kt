@@ -325,7 +325,7 @@ private fun SortMenu(sort: SortOrder, onChange: (SortOrder) -> Unit) {
     Box {
         IconAction(AppIcons.Sort, "Sort: ${sort.label}", tag = "sort") { open = true }
         AppDropdownMenu(open, onDismissRequest = { open = false }) {
-            SortOrder.entries.forEach { option ->
+            listOf(SortOrder.RECENT, SortOrder.TITLE, SortOrder.ARTIST).forEach { option ->
                 MenuEntry(
                     option.label,
                     if (option == sort) AppIcons.DownloadDone else AppIcons.Sort,
