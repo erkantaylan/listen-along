@@ -1,10 +1,12 @@
 // Listen-Along Frontend — Entry point and orchestrator (served as /app.js)
 import { state, elements, auth, socket, STORAGE_KEYS, viewActivators, setSocket, storageSet } from './shared/state.ts';
-import { showView, showToast, switchTab, setupLanguageSelector, setupAppMeta, t, setupRangeFill, navigateTo } from './shared/ui.ts';
+import { showView, showToast, setupCovers, setupLanguageSelector, setupAppMeta, t, setupRangeFill, navigateTo } from './shared/ui.ts';
 import { setupAudioPlayer } from './shared/audio.ts';
 import { player, setupPlayer } from './player/player.ts';
 import { setupPlaybackFailures } from './player/playback-failures.ts';
-import { setupPlayerBar, setupPlayerBarControls, refreshPlayerBar } from './player/player-bar.ts';
+import { setupPlayerBar, setupPlayerBarControls, refreshPlayerBar, setResume } from './player/player-bar.ts';
+import { setupFullPlayer } from './player/full-player.ts';
+import { setupOverlays } from './shared/overlay-history.ts';
 import { setupSpeed } from './player/speed.ts';
 import { setupSoundPanel } from './player/sound-panel.ts';
 import { setupSleepTimer } from './player/sleep-timer.ts';
@@ -20,19 +22,26 @@ import { handleJobUpdate, handleWorkersUpdate } from './features/library/jobs.ts
 import { loadReports } from './features/library/song-reports.ts';
 import { parseRoute, legacyRedirect } from './router.ts';
 import { openNewPlaylistDialog } from './features/playlists/new-playlist.ts';
-import { setupSidebar, closeDrawer } from './features/playlists/sidebar.ts';
+import { setupSidebar } from './features/playlists/sidebar.ts';
 import { setupAppPage } from './features/account/app-page.ts';
 import { setupRadio, openRadioPage, closeRadioPage, handleRadioLibraryUpdated, refreshRadio, playRadioFromTop } from './features/radio/radio.ts';
 import { setupArtists, openArtistsPage, closeArtistsPage, handleArtistsLibraryUpdated } from './features/artists/artists.ts';
 import { setupArtistPage, openArtistPage, closeArtistPage, handleArtistLibraryUpdated, playArtistFromTop } from './features/artists/artist-page.ts';
+import { setupHome, handleHomeLibraryUpdated } from './features/home/home.ts';
+import { setupLibraryChips } from './features/library/library-chips.ts';
+import { getAlbum, handleAlbumsLibraryUpdated, onAlbums, preloadAlbums } from './features/library/album-store.ts';
+import { playAlbumFromTop } from './features/library/albums.ts';
+import { artistByKey, onArtists } from './features/artists/artists.ts';
+import { onRecents, recents, resolveContexts, setupRecents } from './shared/recents.ts';
+import { setupRecentPlays } from './player/recent-plays.ts';
 import { setupRowDoubleClick } from './shared/row-double-click.ts';
-import { scheduleReload } from './features/playlists/playlist-store.ts';
+import { getPlaylists, onPlaylists, scheduleReload } from './features/playlists/playlist-store.ts';
 import { scheduleFolderReload } from './features/playlists/folder-store.ts';
-import { sharePlaylist, handlePlaylistCreated, handlePlaylistJoined, handlePlaylistNotFound, handlePlaylistError, handlePlaylistRenamed, handlePlaylistUpdated, openPlaylistHeaderMenu, setupLandingMenus, handleUserJoined, handleUserLeft, handlePlaylistClosed, checkForLastPlaylist, joinPlaylistFromCard, updatePinButton, togglePin, quickPlayPlaylist, togglePlaylistPlayback, openPlaylistPage, closePlaylistPage, syncMembership, resyncMembership, reportNowPlaying } from './features/playlists/playlist.ts';
+import { sharePlaylist, handlePlaylistCreated, handlePlaylistJoined, handlePlaylistNotFound, handlePlaylistError, handlePlaylistRenamed, handlePlaylistUpdated, openPlaylistHeaderMenu, handleUserJoined, handleUserLeft, handlePlaylistClosed, joinPlaylistFromCard, playlistTitle, updatePinButton, togglePin, quickPlayPlaylist, togglePlaylistPlayback, openPlaylistPage, closePlaylistPage, syncMembership, resyncMembership, reportNowPlaying } from './features/playlists/playlist.ts';
 import { handleDownloadStatus, handleDownloadProgress, handleUsersUpdated, cycleRepeatMode, toggleShuffle, togglePlayback, playPrevious, playNext, seekTo, updatePlayButton, updatePlaybackModeUI, updateNowPlaying, _setQueueFns } from './player/playback.ts';
 import { closePickDialog } from './features/picker/pick-dialog.ts';
 import { setupSearch, openSearchPage, closeSearchPage, searchRouteChanged, handleSearchLibraryUpdated } from './features/search/search.ts';
-import { handleQueueUpdated, handleSongAdded, removeSong, clearQueue, downloadPlaylist, cancelPlaylistDownload, moveSongUp, moveSongDown, playSongAt, setupQueueInteractions, setupQueueSearch, updateQueue, updateListeners, resetPlaylistUI, openSource, copySourceUrl } from './features/queue/queue.ts';
+import { handleQueueUpdated, handleSongAdded, removeSong, cancelPlaylistDownload, moveSongUp, moveSongDown, playSongAt, setupQueueInteractions, setupQueueSearch, updateQueue, updateListeners, resetPlaylistUI, openSource, copySourceUrl } from './features/queue/queue.ts';
 
 // Wire up cross-module dependencies
 _setQueueFns(updateQueue, updateListeners);
@@ -41,8 +50,12 @@ _setQueueFns(updateQueue, updateListeners);
 viewActivators.profile = () => { loadProfilePage(); };
 
 // Socket.IO Setup
+// Never giving up: a deploy may take longer than a few tries, and a tab that stopped
+// trying looks fine but hears of nothing until it is reloaded.
+const SOCKET_OPTIONS = { reconnection: true, reconnectionDelay: 1000, reconnectionDelayMax: 10000 };
+
 function setupSocket(): void {
-  const sock = io({ reconnection: true, reconnectionAttempts: 5, reconnectionDelay: 1000 });
+  const sock = io(SOCKET_OPTIONS);
   setSocket(sock);
   // Global chat + people panel, and now-playing reports from the player.
   setupSocial(sock, {
@@ -50,6 +63,7 @@ function setupSocket(): void {
     emoji: auth.user && auth.user.emoji,
     reportPlayback: true,
     activity: true,
+    queue: true,
     listenAlong: listenAlongWith,
     isListeningWith,
     stopListening: stopListenAlong,
@@ -67,7 +81,7 @@ function setupSocket(): void {
     let connectedBefore = false;
     s.on('connect', () => {
       console.log('Connected to server');
-      if (connectedBefore) { showToast(t('toast.reconnected', 'Reconnected!'), 'success'); resyncMembership(); loadReports(); scheduleReload(0); scheduleFolderReload(0); refreshRadio(); handleArtistsLibraryUpdated(); handleArtistLibraryUpdated(); }
+      if (connectedBefore) { showToast(t('toast.reconnected', 'Reconnected!'), 'success'); resyncMembership(); loadReports(); scheduleReload(0); scheduleFolderReload(0); refreshRadio(); handleArtistsLibraryUpdated(); handleArtistLibraryUpdated(); handleAlbumsLibraryUpdated(); handleHomeLibraryUpdated(); }
       connectedBefore = true;
     });
     s.on('disconnect', () => { console.log('Disconnected from server'); showToast(t('toast.connectionLost', 'Connection lost. Reconnecting...'), 'error'); });
@@ -99,6 +113,8 @@ function setupSocket(): void {
     s.on('library:updated', handleArtistsLibraryUpdated);
     s.on('library:updated', handleArtistLibraryUpdated);
     s.on('library:updated', handleSearchLibraryUpdated);
+    s.on('library:updated', handleAlbumsLibraryUpdated);
+    s.on('library:updated', handleHomeLibraryUpdated);
     // A replaced file has new silence numbers (skip silence).
     s.on('library:updated', (data) => { if (data && 'replaced' in data) forgetSilence(); });
     s.on('requests:updated', handleRequestsUpdated);
@@ -119,7 +135,7 @@ function setupSocket(): void {
 function setupEventListeners(): void {
   elements.newPlaylistBtn.addEventListener('click', () => openNewPlaylistDialog(elements.newPlaylistBtn));
   if (elements.playlistMenuBtn) elements.playlistMenuBtn.addEventListener('click', openPlaylistHeaderMenu);
-  setupLandingMenus();
+  setupHome({ newPlaylist: openNewPlaylistDialog });
 
   // Back only navigates: playback and the playback context are untouched.
   elements.backBtn.addEventListener('click', () => navigateTo('/'));
@@ -131,40 +147,30 @@ function setupEventListeners(): void {
   elements.prevBtn.addEventListener('click', playPrevious);
   elements.nextBtn.addEventListener('click', playNext);
   elements.repeatBtn.addEventListener('click', cycleRepeatMode);
-  elements.shuffleBtn.addEventListener('click', toggleShuffle);
+  // The bar's shuffle, and the one in a page's header: the same switch.
+  for (const btn of document.querySelectorAll('#shuffle-btn, [data-shuffle]')) btn.addEventListener('click', toggleShuffle);
   // The stored repeat / shuffle (or the default, Replay list) from the start.
   updatePlaybackModeUI();
   elements.progressBar.addEventListener('input', seekTo);
 
-  const landingLibBtn = document.getElementById('landing-library-btn');
-  if (landingLibBtn) landingLibBtn.addEventListener('click', () => openLibraryPage('library'));
-  // The "Library & Downloads" place, in the sidebar and in the phone row:
-  // the same as the buttons above (over the playlist on screen, if any). A
-  // modified click opens a tab.
-  for (const id of ['plnav-nav-library', 'places-library']) {
-    const navLibrary = document.getElementById(id);
-    if (navLibrary) navLibrary.addEventListener('click', (e) => {
-      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      e.preventDefault();
-      closeDrawer();
-      if (!isLibraryOpen()) openLibraryPage('library');
-    });
-  }
+  // The sidebar's "Library & Downloads" (over the playlist on screen, if any; the
+  // phone's tab is home.ts). A modified click opens a tab.
+  document.getElementById('plnav-nav-library')?.addEventListener('click', (e) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (!isLibraryOpen()) openLibraryPage('library');
+  });
+  document.getElementById('places-friends')?.addEventListener('click', (e) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (parseRoute(window.location.pathname).view !== 'social') toggleSocial();
+  });
   setupLibraryPage();
 
   setupQueueInteractions();
   setupQueueSearch();
 
-  if (elements.queueSortSelect) {
-    elements.queueSortSelect.value = state.queueSort;
-    elements.queueSortSelect.addEventListener('change', (e) => { state.queueSort = (e.target as HTMLSelectElement).value; storageSet(STORAGE_KEYS.QUEUE_SORT, state.queueSort); updateQueue(); });
-  }
-  if (elements.clearQueueBtn) elements.clearQueueBtn.addEventListener('click', clearQueue);
-  if (elements.downloadQueueBtn) elements.downloadQueueBtn.addEventListener('click', downloadPlaylist);
   if (elements.pdlCancel) elements.pdlCancel.addEventListener('click', cancelPlaylistDownload);
-
-  // Tabs
-  elements.navItems.forEach(item => item.addEventListener('click', () => switchTab(item.dataset.tab)));
 
   // Browser navigation
   window.addEventListener('popstate', applyRoute);
@@ -225,6 +231,7 @@ function applyRoute(): void {
 
 // Initialize Application
 async function init(): Promise<void> {
+  setupCovers();
   if (window.i18n) { await window.i18n.init(); setupLanguageSelector(updateQueue, updateListeners); }
   setupAppMeta();
   setupPlayerBar();
@@ -241,8 +248,8 @@ async function init(): Promise<void> {
     showPendingCard();
     const pendingTitle = document.querySelector('.pending-title');
     const pendingMsg = document.querySelector('.pending-message');
-    if (pendingTitle) pendingTitle.textContent = 'Access unavailable';
-    if (pendingMsg) pendingMsg.textContent = 'This is a private application. If you believe you should have access, contact the administrator directly.';
+    if (pendingTitle) pendingTitle.textContent = t('pending.unavailableTitle', 'Access unavailable');
+    if (pendingMsg) pendingMsg.textContent = t('pending.unavailable', 'This is a private application. If you believe you should have access, contact the administrator directly.');
     showView('login');
     return;
   }
@@ -258,7 +265,7 @@ function initPendingSocial(): void {
 }
 
 function initSocialOnly(opts: Partial<SocialOptions> = {}): void {
-  const sock = io({ reconnection: true, reconnectionAttempts: 5, reconnectionDelay: 1000 });
+  const sock = io(SOCKET_OPTIONS);
   setupSocial(sock, { name: auth.user && auth.user.name, emoji: auth.user && auth.user.emoji, ...opts });
   const sync = () => applySocialRoute(parseRoute(window.location.pathname).view === 'social');
   window.addEventListener('popstate', sync);
@@ -284,6 +291,8 @@ function initAuthenticatedApp(): void {
   const moved = legacyRedirect(window.location.pathname, window.location.search);
   if (moved) history.replaceState(null, '', moved);
   const route = parseRoute(window.location.pathname, window.location.search);
+  setupOverlays();
+  setupRecents((auth.user && auth.user.id) || 'dev');
   setupSidebar();
   setupAppPage();
   const ownView = ['profile', 'radio', 'app', 'artists', 'artist', 'search'].includes(route.view);
@@ -292,12 +301,12 @@ function initAuthenticatedApp(): void {
   setupEventListeners();
   setupProfilePage();
   applyRoute();
-  if (!route.playlistId && !ownView) checkForLastPlaylist();
   setupRangeFill();
   setupAudioPlayer();
   setupPlayer();
   setupPlaybackFailures();
   setupPlayerBarControls();
+  setupFullPlayer();
   // The listener's own sound settings (sound panel): speed, the sleep timer,
   // the equalizer and the volume boost, skip silence.
   setupSpeed();
@@ -309,6 +318,10 @@ function initAuthenticatedApp(): void {
   setupArtists({ play: playArtistFromTop });
   setupArtistPage();
   setupSearch();
+  setupLibraryChips();
+  preloadAlbums();
+  setupRecentPlays();
+  setupResume();
   setupRowDoubleClick((rowId) => {
     // Every row the gesture knows carries an id (row-double-click.ts ROWS).
     const id = rowId as string;
@@ -332,6 +345,20 @@ function initAuthenticatedApp(): void {
     if (auth.user.name) { state.username = auth.user.name; storageSet(STORAGE_KEYS.USERNAME, auth.user.name); }
     if (auth.user.emoji) { state.emoji = auth.user.emoji; storageSet(STORAGE_KEYS.EMOJI, auth.user.emoji); }
   }
+}
+
+// "Resume <name>" in the empty player bar: the newest of Jump back in that exists.
+function setupResume(): void {
+  setResume(() => {
+    const live = { playlists: getPlaylists(), artists: recents().contexts.flatMap((c) => (c.type === 'artist' && artistByKey(c.id)) || []), albums: recents().contexts.flatMap((c) => (c.type === 'album' && getAlbum(c.id)) || []) };
+    const last = resolveContexts(recents().contexts, live)[0];
+    if (!last) return null;
+    if (last.type === 'playlist') return { name: playlistTitle(last.item.name, last.item.id), play: () => quickPlayPlaylist(last.item.id) };
+    if (last.type === 'artist') return { name: last.item.name, play: () => playArtistFromTop(last.item.key) };
+    if (last.type === 'album') return { name: last.item.name, play: () => playAlbumFromTop(last.item.key) };
+    return { name: t('radio.title', 'Radio'), play: playRadioFromTop };
+  });
+  for (const on of [onPlaylists, onArtists, onAlbums, onRecents]) on(refreshPlayerBar);
 }
 
 // Expose API for inline onclick handlers

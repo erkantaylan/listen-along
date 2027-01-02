@@ -221,10 +221,11 @@ One component per platform: `list-tools.ts` (markup + bindings) and `ListTools` 
   Placeholder names the list: "Search in playlist". Every word must match; `foldText` rules (ı/i/İ, ş/s, ğ/g, ç/c, ö/o, ü/u). While there is text the count reads "12 of 320 songs".
   Web: `/` and Ctrl+F do not get hijacked.
 - **Sort**: a ghost button with the current key and an arrow, "Date added ↓". It opens a menu of radio choices (Android: a bottom sheet); choosing the current key flips the direction. On the web, **column
-  heads are buttons** too: Title, Added by, Date added, Time. `aria-sort` is on the head; a column cycles ascending → descending → custom order.
+  heads are buttons** too: Title, Added by, Date added, Time. `aria-sort` is on the head; a column cycles through its first direction (Date added: newest first; the others ascending), the other one, then custom order. The library's songs are sorted by the server, one way per key: there only Title and Date added are heads, and a second press goes back to Recently added.
 - **Filter chips**: a row under the header (5.4). Chips filter together with search and sort.
 - Sorting and filtering are in the client over the loaded list, except the library's Songs, which the server sorts and searches.
 - A filtered or sorted row keeps its real number in `#` under custom order; under another sort `#` is the position on screen.
+- Changing the sort of the list that is playing changes what plays next too: the song on air goes on from its new place.
 - **Playback**: a row plays the whole list in the current sort from that song; a search does not shorten what plays. (Before, a sorted playlist played in queue order.)
 - No match: "No songs match “…”" with a tonal **Clear search**.
 
@@ -341,7 +342,7 @@ Sections in order, each hidden when empty:
 
 | Section | Content | Data |
 | --- | --- | --- |
-| Tiles | up to 8 (6 on phones): pinned playlists, then most recently played, then your newest. **Radio** is always the last tile | `GET /api/playlists` (`pinnedByMe`, `isOwner`, `createdAt`), recents |
+| Tiles | up to 8 (6 on phones): pinned playlists, then most recently played, then your newest. **Radio** is always the last tile; where tiles stand three a row it takes what the row has left | `GET /api/playlists` (`pinnedByMe`, `isOwner`, `createdAt`), recents |
 | Friends listening **NEW** (web only) | cards: avatar, name, song, **Listen along**, in `together` | presence already in `social.ts`; no Android, there is no HTTP endpoint for it |
 | Jump back in **NEW** | playlists, artists, albums and Radio you played, newest first | recents |
 | Recently added **NEW** | song cards; a tap plays the shelf from there | `GET /api/library?sort=recent&limit=20` |
@@ -357,6 +358,7 @@ Local to the device, never sent anywhere. Web: `localStorage` `listen-recents:<u
 
 - A context is recorded when one of its songs has played for 10 seconds (not while listening along, not for search or hand-added songs).
 - Entries are resolved against the live lists when drawn: a playlist that is gone or went private is dropped silently, its name never shown from the record.
+- A playlist's `name` is stored empty on the web (it may be a private one's, and the storage outlives the sign-in); the live list has it.
 - Searches are recorded when a result is used, not per keystroke. **Clear** empties them.
 
 ### 6.3 Search page
@@ -383,7 +385,7 @@ Local to the device, never sent anywhere. Web: `localStorage` `listen-recents:<u
 - **Bottom tab bar** (`#app-places`, moved from the top, < 768px): 56px + the safe area, `page` colour, icon over a Small label, always labelled. Current: `accentText` icon and label on an `accentSubtle` pill behind the icon. Unread chat is a `together` count on Friends. The bar and the mini player sit on one opaque `page`-coloured block, so content never shows between or under them (it does
   today). `--app-player-height` covers the whole block.
 - **Library on phones** starts with the kind chips **Playlists, Songs, Artists, Albums, Requests, Downloads, Broken**. Playlists is the sidebar's lower panel shown as a page (`plnav-open`; no drawer, no ☰, no backdrop); Songs, Albums, Requests, Downloads, Broken are `/library` tabs; Artists is `/artists`. The tab opens the chip used last (Playlists first).
-  Opening Playlists pushes a history entry with the same URL and `state.plnav`, so Back closes it. From 768px the library page shows the chips without Playlists.
+  Opening Playlists pushes a history entry with the same URL and its name in `state.overlays` (`overlay-history.ts`; the full player and its queue do the same), so Back closes it, and Back from a playlist opened there returns to it. On Artists the chips show on phones only. From 768px the library page shows the chips without Playlists.
 - **Page heads on phones**: no row with ☰. Root pages show their name in Display with profile (avatar) at the end of Home's; inner pages have a back arrow.
 - The library overlay keeps its routes (`/library`, `/playlist/<id>/library`) and its place over the page; it looks like any page.
 - Login, pending, `/dashboard`, `/changelog` keep their layouts and take the new tokens and type.
@@ -399,6 +401,7 @@ Local to the device, never sent anywhere. Web: `localStorage` `listen-recents:<u
 - **Albums** (**NEW**, `/library?tab=albums`, one album `/library?tab=albums&album=<key>`; an additive tab in `router.ts`): grid of cards, then an album page with the header and the song table. 9.7.
 - **Radio** (`/radio`): header (kind "Radio", name "All songs"), Play, Reshuffle in the shuffle's place, search. 9.3.
 - **Library Songs** (`/library`): table with #, Title, Album, Added by, Added, Time, ⋮; **one continuous list**, windowed, instead of 20 rows a page (data: `GET /api/library`, 100 at a time by offset as you scroll; `total` sizes the list; unloaded rows are skeletons). `?page=n` from an old bookmark scrolls to song (n-1)*20. The row's inline play, swap and Add buttons go: click plays, and Add to playlist and Replace with… are in the menu. When the library is opened over an editable playlist, each row has an **Add** button (+; a check once added).
+  Above the table: a 40px Play, Shuffle and the count, with the list tools at the end. Under the Broken chip every row is as tall as its reports (few rows, no window).
   Playing a row plays the whole result: start at once with what is loaded, fetch the rest (1000 a request), then `player.replaceQueue({ type: 'library' }, all)`.
 - **Requests, Downloads, Broken**: the Download box and job rows as in 9.8, without list outlines.
 - **Search** (`/search`): 6.3 and 9.4.
@@ -626,6 +629,7 @@ One field for the whole signed-in app and one page (`search.ts`, rules in `searc
 
 ### 9.5 Song table, stats, long lists
 
+- With a mouse the artists' names in a row are links; on touch they are not targets of their own (a finger aims at the row, and the menu has Go to artist).
 - Right-click, long-press, ⋮, Shift+F10 open the song menu. The song already playing is resumed by a click, never restarted. Buttons and links inside a row never trigger it.
 - **Playlist rows are a table** (`queue.ts`, "Song table" in `app.css`), 56px high: `#` (position; on hover or
   keyboard focus a play button, pause on the song sounding, whose number is an equaliser), Title with artist

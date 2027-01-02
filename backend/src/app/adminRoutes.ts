@@ -176,7 +176,7 @@ export function createAdminRouter({ db, playlist, getQueueAsync, library, settin
 
     try {
       const result = await db.query(
-        'SELECT id, user_id, username, emoji, email, avatar_url, provider, status, created_at, updated_at, (oidc_sub IS NOT NULL) AS central FROM users ORDER BY created_at DESC'
+        'SELECT id, user_id, username, COALESCE(display_name, name) AS name, emoji, email, avatar_url, provider, status, created_at, updated_at, (oidc_sub IS NOT NULL) AS central FROM users ORDER BY created_at DESC'
       );
       res.json({ users: result.rows });
     } catch (err) {

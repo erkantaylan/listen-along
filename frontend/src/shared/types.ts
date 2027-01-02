@@ -1009,13 +1009,8 @@ export interface DashboardUser {
   updated_at: string | null;
   /** Linked to the central login (oidc_sub set). */
   central: boolean;
-  /**
-   * NOT sent: the SELECT in app/adminRoutes.ts GET /api/dashboard/users does not include
-   * users.name. The dashboard's user list (features/admin/dashboard.ts) reads it
-   * anyway (search + display name, falling back to username), so it is typed
-   * optional to keep that code as it is.
-   */
-  name?: string | null;
+  /** The name shown in the app: the display name, else the one from the sign-in. */
+  name: string | null;
 }
 
 // app/adminRoutes.ts GET /api/dashboard/users

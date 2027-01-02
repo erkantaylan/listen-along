@@ -33,6 +33,7 @@
 // menu is suppressed on rows only (and kept on links and when Shift is held).
 // getItems(row) may return a Promise; returning nothing opens no menu.
 
+import { t } from './ui.ts';
 import { submenuPosition } from './context-menu-rules.ts';
 
 // One entry of a menu. Which kind it is follows from the fields it has, as the
@@ -49,6 +50,9 @@ export interface MenuItem {
   onSelect?: () => void;
   submenu?: SubmenuDef;
   header?: string;
+  /** On a bottom sheet the header is the thing itself: its cover (trusted markup) and a second line. */
+  cover?: string;
+  sub?: string;
   divider?: boolean;
   text?: string;
   muted?: boolean;
@@ -167,7 +171,7 @@ function onOutsidePointer(e: PointerEvent): void {
   closeContextMenu();
   // A sheet dims the page, and a click that only closes a menu must not play
   // the song row under the pointer.
-  if (e.pointerType !== 'mouse' || asSheet || (e.target instanceof Element && e.target.closest('.list-group-item-action'))) swallowNextClick();
+  if (e.pointerType !== 'mouse' || asSheet || (e.target instanceof Element && e.target.closest('.list-group-item-action, .queue-item, .search-row'))) swallowNextClick();
 }
 function onScroll(e: Event): void {
   if (menuEl && !inMenus(e.target)) closeContextMenu();
@@ -180,10 +184,24 @@ function onWindowChange(e: Event): void {
 
 // On touch, the tap that dismisses a menu must not also press what is under it
 // (a song row would start playing). A scroll sends no click, hence the timeout.
-function swallowNextClick(): void {
+function swallowNextClick(ms = 800): void {
   const swallow = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
   document.addEventListener('click', swallow, { capture: true, once: true });
-  setTimeout(() => document.removeEventListener('click', swallow, { capture: true }), 800);
+  setTimeout(() => document.removeEventListener('click', swallow, { capture: true }), ms);
+}
+
+// A long press opened the menu, maybe right under the finger (a sheet): the click
+// its release may end in must not press an item.
+function swallowRelease(): void {
+  const swallow = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
+  const done = () => {
+    window.removeEventListener('pointerup', done, true);
+    window.removeEventListener('pointercancel', done, true);
+    setTimeout(() => window.removeEventListener('click', swallow, true), 350);
+  };
+  window.addEventListener('click', swallow, true);
+  window.addEventListener('pointerup', done, true);
+  window.addEventListener('pointercancel', done, true);
 }
 
 function addGlobalListeners() {
@@ -301,7 +319,7 @@ function openSubmenu(btn: HTMLElement, { focus = false }: { focus?: boolean } = 
   el.setAttribute('role', asMenu ? 'menu' : 'dialog');
   el.setAttribute('aria-label', def.label);
   el.tabIndex = -1;
-  el.innerHTML = `${asSheet ? `<div class="app-ctx-sub-head"><button type="button" class="btn-text theme-secondary btn-icon btn-sm app-ctx-sub-back" aria-label="${escapeHtml(def.backLabel || 'Back')}" title="${escapeHtml(def.backLabel || 'Back')}">${BACK_ICON}</button><h2 class="h6 mb-0 text-truncate">${escapeHtml(def.label)}</h2></div>` : ''}
+  el.innerHTML = `${asSheet ? `<div class="app-ctx-sub-head"><button type="button" class="btn-text theme-secondary btn-icon btn-sm app-ctx-sub-back" aria-label="${escapeHtml(def.backLabel || t('common.back', 'Back'))}" title="${escapeHtml(def.backLabel || t('common.back', 'Back'))}">${BACK_ICON}</button><h2 class="h6 mb-0 text-truncate">${escapeHtml(def.label)}</h2></div>` : ''}
     ${def.searchLabel ? `<div class="app-ctx-sub-search"><input type="search" class="form-control form-control-sm" aria-label="${escapeHtml(def.searchLabel)}" placeholder="${escapeHtml(def.searchLabel)}" autocomplete="off" enterkeyhint="go"></div>` : ''}
     <div class="app-ctx-sub-list"${asMenu ? '' : ` role="menu" aria-label="${escapeHtml(def.label)}"`}></div>
     ${def.footer && def.footer.length ? '<div class="app-ctx-sub-footer"></div>' : ''}`;
@@ -424,6 +442,7 @@ function itemsHtml(items: MenuItem[], start = 0): string {
     if (item.html !== undefined) return `<div class="app-ctx-html" data-ctx-html="${i}">${item.html}</div>`;
     if (item.divider) return '<div class="menu-divider" role="separator"></div>';
     if (item.text !== undefined) return `<div class="menu-text app-ctx-text${item.muted ? ' fg-3 fs-xs' : ''}">${escapeHtml(item.text)}</div>`;
+    if (item.header && item.cover) return `<div class="menu-header app-ctx-header app-ctx-song" role="presentation" title="${escapeHtml(item.header)}">${item.cover}<span class="min-w-0"><span class="d-block text-truncate app-ctx-song-title">${escapeHtml(item.header)}</span>${item.sub ? `<span class="d-block text-truncate app-ctx-song-sub">${escapeHtml(item.sub)}</span>` : ''}</span></div>`;
     if (item.header) return `<div class="menu-header text-truncate app-ctx-header" role="presentation" title="${escapeHtml(item.header)}">${escapeHtml(item.header)}</div>`;
     const theme = item.theme ? ` theme-${escapeHtml(item.theme)}` : '';
     const disabled = item.disabled ? ' aria-disabled="true" disabled' : '';
@@ -437,6 +456,28 @@ function itemsHtml(items: MenuItem[], start = 0): string {
     const popup = opens ? ' aria-haspopup="menu" aria-expanded="false" data-ctx-sub' : '';
     return `<button type="button" class="menu-item${theme}" role="${radio ? `menuitemradio" aria-checked="${item.checked ? 'true' : 'false'}` : 'menuitem'}" tabindex="-1" data-ctx-index="${i}"${popup}${disabled}>${icon}${body}${opens ? CHEVRON : ''}</button>`;
   }).join('');
+}
+
+// A sheet follows a finger dragging it down from its top, and closes past a quarter.
+function bindSheetSwipe(el: HTMLElement, close: () => void): void {
+  let y0: number | null = null;
+  el.addEventListener('pointerdown', (e) => { y0 = e.pointerType !== 'mouse' && el.scrollTop <= 0 ? e.clientY : null; });
+  el.addEventListener('touchmove', (e) => {
+    if (y0 === null) return;
+    const dy = e.touches[0].clientY - y0;
+    if (dy <= 0) { el.style.transform = ''; return; }
+    if (e.cancelable) e.preventDefault(); // the sheet moves, its content does not
+    if (dy > 8) el.style.transform = `translateY(${dy}px)`;
+  }, { passive: false });
+  el.addEventListener('touchend', (e) => {
+    if (y0 === null) return;
+    const dy = e.changedTouches[0].clientY - y0;
+    y0 = null;
+    el.style.transform = '';
+    if (dy < 8) return;
+    swallowNextClick(300);
+    if (dy > Math.min(120, el.clientHeight / 4)) close();
+  });
 }
 
 /** Re-render the open box with new items (live updates), keeping focus. */
@@ -462,7 +503,7 @@ export function updateContextMenu(items: MenuItem[] | null | undefined): void {
  * where focus goes back after Escape / a selection; options.focusFirst:
  * focus the first item (keyboard), else the menu itself.
  */
-export function openContextMenu(at: MenuAt | null | undefined, items: MenuItem[] | null | undefined, { label = 'Actions', trigger = null, returnFocus = null, focusFirst = false, kind = 'menu', sheet = false, className = '' }: MenuOptions = {}): HTMLElement | null {
+export function openContextMenu(at: MenuAt | null | undefined, items: MenuItem[] | null | undefined, { label = t('common.actions', 'Actions'), trigger = null, returnFocus = null, focusFirst = false, kind = 'menu', sheet = false, className = '' }: MenuOptions = {}): HTMLElement | null {
   closeContextMenu();
   if (!items || !items.length) return null;
   const el = document.createElement('div');
@@ -474,6 +515,7 @@ export function openContextMenu(at: MenuAt | null | undefined, items: MenuItem[]
   el.innerHTML = itemsHtml(items);
   el.addEventListener('keydown', onMenuKeydown);
   el.addEventListener('contextmenu', (e) => e.preventDefault());
+  if (asSheet) bindSheetSwipe(el, () => closeContextMenu());
   el.addEventListener('click', (e) => {
     const list = (current && current.items) || items;
     const target = e.target as Element;
@@ -510,7 +552,9 @@ export function openContextMenu(at: MenuAt | null | undefined, items: MenuItem[]
   el.classList.add('show');
   positionMenu(at, asSheet);
   addGlobalListeners();
-  if (focusFirst && kind === 'popover') {
+  // A sheet on touch starts at its top, its heading in view.
+  if (asSheet && window.matchMedia('(pointer: coarse)').matches) el.focus({ preventScroll: true });
+  else if (focusFirst && kind === 'popover') {
     const f = focusables()[0];
     (f || el).focus({ preventScroll: true });
   } else if (focusFirst) focusItem(0); else el.focus({ preventScroll: true });
@@ -537,7 +581,7 @@ export function bindContextMenu(root: HTMLElement | null, { rowSelector, trigger
     const mine = ++seq;
     const items = await getItems(row);
     if (mine !== seq || !items || !document.contains(row)) return;
-    openContextMenu(at, items, { label: label ? label(row) : 'Song actions', returnFocus: extra.trigger || row, ...extra });
+    openContextMenu(at, items, { label: label ? label(row) : t('common.actions', 'Actions'), returnFocus: extra.trigger || row, sheet: true, ...extra });
   };
 
   // Long-press (touch / pen): open at the finger, swallow what follows.
@@ -558,6 +602,7 @@ export function bindContextMenu(root: HTMLElement | null, { rowSelector, trigger
         if (!p) return;
         suppressUntil = Date.now() + 800;
         if (navigator.vibrate) { try { navigator.vibrate(10); } catch {} }
+        swallowRelease();
         show(p.row, { x: p.x, y: p.y });
       }, LONG_PRESS_MS),
     };

@@ -90,7 +90,7 @@ and un-renamed with the SQL above and run by the older image.
 - Backend: Node.js + Express + Socket.IO (`backend/src/`)
 - Frontend: single-page TypeScript, no framework or bundler (`frontend/src`, compiled by `tsc` to `frontend/dist`; see "TypeScript")
 - UI is stock Bootstrap 6 (vendored in `frontend/vendor/`) with light theming; read `DESIGN.md` before changing any page or CSS
-- Column widths: `frontend/src/shared/layout-rules.ts` (pure, tested) decides when the sidebar is a rail (automatically up to 1100px, `RAIL_MAX`, and above that while expanding it would leave the page column under 616px) and from where the chat docks (1010px); keep its numbers in step with `app.css` (DESIGN.md "Columns and breakpoints"). Queue entries' `artistName` is derived from the library on load (`Queue._loadArtists`), not a column; `title` stays "Title - Artist" for the CLI and Android
+- Column widths: `frontend/src/shared/layout-rules.ts` (pure, tested) decides when the sidebar is a rail (automatically up to 1100px, `RAIL_MAX`, and above that while expanding it would leave the page column under 616px) and from where the chat docks (1010px); keep its numbers in step with `app.css` (DESIGN.md 9.1). Queue entries' `artistName` is derived from the library on load (`Queue._loadArtists`), not a column; `title` stays "Title - Artist" for the CLI and Android
 - The backend's folders (`backend/src/`, ES-module TypeScript; every area folder below is behind an `index.ts`, the
   only file other folders import):
   ```
@@ -364,6 +364,35 @@ and un-renamed with the SQL above and run by the older image.
   load applies, and a row older by `updated_at` never replaces a newer one), pure
   rules in `activity-rules.ts` (tested), the card shown by `social.ts`
   (`opts.activity`: approved only).
+- **Web UI pieces** (DESIGN.md is the spec; `docs/redesign-plan.md` the plan it was built from):
+  - Every list of songs is drawn by `features/library/song-table.ts` (one row, one head, one set of keys and clicks) over
+    `shared/virtual-list.ts`; its search and sort are `shared/list-tools.ts` with the pure rules in `shared/song-sort.ts`.
+    A playlist's sort is kept per playlist (`listen-playlistSort`, last 50; `features/queue/queue-sort.ts`; the old
+    page-wide `listen-queueSort` counts until a playlist has its own). **A row plays the list in the order shown**, and a
+    live `queue:update` is put in that order before `player.updateQueue`. Rows carry `data-index` = the place in the
+    page's own list. Edit mode always works on the playlist's own order.
+  - **Queue** (`player/up-next.ts`, pure and tested; DESIGN.md 5.11, the same rules on Android): `{ contextOrder,
+    contextIndex, manual }`. Shuffle is an order made once, not a pick per song. `player.addNext / addLast` (null while
+    following someone), `upcoming()`, `'upnext'` event; `player.queue` stays the context's list in list order.
+    `player/queue-panel.ts` draws it twice: the right panel's Queue tab and the full player's sheet. While a hand-added
+    song plays (`player.fromQueue`) presence sends **no context** and `listener:now-playing` no track: it may come from a
+    private playlist.
+  - **Right panel** (`features/social/social.ts`): one tab at a time, Friends (people over chat), Queue, Activity
+    (`listen-socialTab`). Unread counts reset only while Friends is on screen.
+  - **Phones** (< 768px): the tab bar `#app-places`, `#player-bar` restyled as the mini player (not shown with nothing
+    loaded), `player/full-player.ts` (below 1010px). `--app-player-height` is the whole block, tab bar included
+    (player-bar.ts). Layers that Back closes go through `shared/overlay-history.ts` (`history.state.overlays`).
+  - **Library**: `library.ts` keeps a sparse list and loads 100 songs at a time as it scrolls; playing a row starts with
+    what is loaded and completes the player's queue after. Its chips are `library-chips.ts`. **Albums** are made in the
+    browser from `/api/stations/all/songs` (`album-rules.ts` pure and tested, `album-store.ts`, `albums.ts`); their player
+    context `{ type: 'album', key, name }` is reported to others as the library (the server knows no album context).
+  - **Home** is `features/home/home.ts`. **Recents** (`shared/recents.ts`, `listen-recents:<users.id>`, never sent): what
+    was played for 10 s (`player/recent-plays.ts`) and searches that were used; always resolved against the live lists, so
+    a playlist that went private never shows its name.
+  - Artist links in rows: `features/artists/artist-links.ts` (pure, tested) over `/api/artists`. Covers:
+    `shared/covers.ts` (`mqdefault`, else a note on the artist's colour).
+  - Module-level code must not call another module that is part of an import cycle (`queue.ts`, `library.ts`,
+    `song-reports.ts` import each other): subscribe in the module's `setup…()`, not at load.
 - **Global search** (web only; DESIGN.md "Search"): `frontend/src/features/search/search.ts` (the one field `#app-search`, the app shell's
   top bar at the top of the page column and centred in it, never moved into a page: `body.has-topbar` makes the page
   panel and the library overlay start at `--app-top`; the sidebar and the chat column stay full height from the top gap;
@@ -425,7 +454,7 @@ and un-renamed with the SQL above and run by the older image.
   reshuffle, a next round or `library:updated` (`reconcile`, which keeps the
   playing song and puts new songs after it). Presence reports `{ type: 'radio' }`.
   Followers need nothing: `listen:sync` carries the song alone.
-  **Radio's search** (web): the field over the table filters what is SHOWN by title, artist and album
+  **Radio's search** (web): its list tools' field (`shared/list-tools.ts`) filters what is SHOWN by title, artist and album
   (`radio-search.ts`, pure and tested; `foldText`, so Turkish letters fold as in the sidebar and the artist page;
   `/api/stations/:id/songs` carries `album`, additive). It never touches the order or the player: a row played from
   the results plays from its place in the full order (`player.playFrom` with the whole `page.order`), so Radio goes on
@@ -579,7 +608,7 @@ and un-renamed with the SQL above and run by the older image.
   `LIBRARY_UNAVAILABLE` when the lookup fails (an unknown id stays 404). Tested in `core/queue/queueLoad.test.ts`
   and, for every write path with only the load failing (preload `testing/queueLoadFault.cjs`), `app/queueLoadWrites.test.ts`.
 - There is no per-playlist chat. There is one global chat plus a people panel
-  (web: column from 1200px, full-screen `/social` below; `#social-rail` is the opener from 1024px, DESIGN.md)
+  (web: the right panel's Friends tab from 1010px, full-screen `/social` below; `#social-rail` is the opener from 1010px, DESIGN.md 9.12)
   (presence + now playing): `backend/src/features/social/`: `social.ts` (socket events, privacy),
   `chat.ts` (store: Postgres `global_chat_messages`, in-memory without a DB;
   keyset pagination), `presence.ts` (online = >= 1 socket, `users.last_seen`,

@@ -4,6 +4,9 @@
 // were fulfilled), requests my downloaders fulfilled (and who asked), and my
 // downloaders (`la worker`). Machine details of downloaders are admin-only
 // and never come here.
+import { badgeLabel } from '../library/jobs.ts';
+import { dateLocale } from '../../shared/relative-time.ts';
+import { t, tf } from '../../shared/ui.ts';
 import { auth } from '../../shared/state.ts';
 import { byId, maybeById } from '../../shared/dom.ts';
 import type { ApiError, ProfileActivity } from '../../shared/types.ts';
@@ -15,7 +18,7 @@ function esc(value: unknown): string {
 function when(value: string | null | undefined): string {
   if (!value) return '';
   const d = new Date(value);
-  return isNaN(d.getTime()) ? '' : d.toLocaleDateString();
+  return isNaN(d.getTime()) ? '' : d.toLocaleDateString(dateLocale());
 }
 
 const PAGE_SIZE = 10;
@@ -37,7 +40,7 @@ function renderPager(): void {
   const total = tabTotal();
   const offset = act.offsets[act.tab];
   pager.hidden = total <= PAGE_SIZE;
-  byId('profile-activity-range').textContent = `${offset + 1}–${Math.min(offset + PAGE_SIZE, total)} of ${total}`;
+  byId('profile-activity-range').textContent = tf('profileActivity.range', '{from}–{to} of {total}', { from: offset + 1, to: Math.min(offset + PAGE_SIZE, total), total });
   byId<HTMLButtonElement>('profile-activity-prev').disabled = offset === 0;
   byId<HTMLButtonElement>('profile-activity-next').disabled = offset + PAGE_SIZE >= total;
 }
@@ -48,7 +51,7 @@ function goToPage(delta: number): void {
 }
 
 function song(s: { title: string | null; artist: string | null }): string {
-  return `${esc(s.title || 'Unknown')}${s.artist ? ` <span class="fg-3">— ${esc(s.artist)}</span>` : ''}`;
+  return `${esc(s.title || t('library.unknownSong', 'Unknown song'))}${s.artist ? ` <span class="fg-3">· ${esc(s.artist)}</span>` : ''}`;
 }
 
 function row(main: string, sub: string, badge = ''): string {
@@ -70,33 +73,34 @@ function render(): void {
   document.querySelectorAll<HTMLElement>('[data-activity-tab]').forEach((b) => b.classList.toggle('active', b.dataset.activityTab === act.tab));
   if (act.tab === 'uploaded') {
     list.innerHTML = d.uploaded.length ? d.uploaded.map((s) => row(song(s),
-      [s.worker ? `via your downloader ${esc(s.worker)}` : 'uploaded with the CLI', s.requested_by ? `asked by ${esc(s.requested_by)}` : '', when(s.created_at)].filter(Boolean).join(' · ')))
-      .join('') : empty('Nothing yet. Songs you upload with the CLI, or your downloaders upload, show up here.');
+      [esc(s.worker ? tf('profileActivity.viaWorker', 'via your downloader {worker}', { worker: s.worker }) : t('profileActivity.withCli', 'uploaded with the CLI')), s.requested_by ? esc(tf('library.askedBy', 'asked by {name}', { name: s.requested_by })) : '', when(s.created_at)].filter(Boolean).join(' · ')))
+      .join('') : empty(t('profileActivity.noUploads', 'Nothing yet. Songs you upload with the CLI, or your downloaders upload, show up here.'));
   } else if (act.tab === 'asked') {
     const reqs = d.asked.map((r) => {
-      const by = r.fulfilled_by ? `uploaded by ${r.fulfilled_by.worker ? `${esc(r.fulfilled_by.worker)} (${esc(r.fulfilled_by.name)})` : esc(r.fulfilled_by.name)}` : '';
+      const by = r.fulfilled_by ? esc(tf('profileActivity.uploadedBy', 'uploaded by {name}', { name: r.fulfilled_by.worker ? `${r.fulfilled_by.worker} (${r.fulfilled_by.name})` : r.fulfilled_by.name || '' })) : '';
       const theme = ({ pending: 'theme-warning', fulfilled: 'theme-success', dismissed: 'theme-secondary' } as Record<string, string>)[r.status] || 'theme-secondary';
-      const label = ({ pending: 'waiting', fulfilled: 'fulfilled', dismissed: 'not found' } as Record<string, string>)[r.status] || r.status;
-      return { at: r.created_at, html: row(r.song ? song(r.song) : song(r), ['requested in a playlist', by, when(r.created_at)].filter(Boolean).join(' · '), badge(theme, label)) };
+      const label = ({ pending: t('library.waiting', 'waiting'), fulfilled: t('library.uploaded', 'uploaded'), dismissed: t('library.notFound', 'not found') } as Record<string, string>)[r.status] || r.status;
+      return { at: r.created_at, html: row(r.song ? song(r.song) : song(r), [esc(t('jobs.fromRequest', 'Asked for in a playlist')), by, when(r.created_at)].filter(Boolean).join(' · '), badge(theme, label)) };
     });
     const jobs = (d.downloads || []).map((j) => {
       const theme = ({ queued: 'theme-warning', assigned: 'theme-primary', done: 'theme-success', failed: 'theme-danger', cancelled: 'theme-secondary' } as Record<string, string>)[j.status] || 'theme-secondary';
-      const by = j.worker ? `${j.status === 'assigned' ? 'downloading on' : 'by'} ${esc(j.worker.name)}${j.worker.owner ? ` (${esc(j.worker.owner)})` : ''}` : '';
+      const worker = j.worker ? `${j.worker.name}${j.worker.owner ? ` (${j.worker.owner})` : ''}` : '';
+      const by = worker ? esc(j.status === 'assigned' ? tf('jobs.downloadingOn', 'Downloading on {worker}', { worker }) : tf('profileActivity.byWorker', 'by {worker}', { worker })) : '';
       const what = j.song ? song(j.song) : esc(j.title || j.input);
-      return { at: j.created_at, html: row(what, [j.replace ? 'Replace from a link' : 'Download box', by, j.error_code ? esc(j.error_code) : '', when(j.created_at)].filter(Boolean).join(' · '), badge(theme, j.status === 'assigned' ? 'downloading' : j.status)) };
+      return { at: j.created_at, html: row(what, [esc(j.replace ? t('profileActivity.fromReplace', 'Replace from a link') : t('profileActivity.fromBox', 'Download box')), by, j.error_code ? esc(j.error_code) : '', when(j.created_at)].filter(Boolean).join(' · '), badge(theme, badgeLabel(j.status, j.status))) };
     });
     const all = [...reqs, ...jobs].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
-    list.innerHTML = all.length ? all.map((x) => x.html).join('') : empty('Nothing yet. Songs you request in a playlist or download from the library show up here.');
+    list.innerHTML = all.length ? all.map((x) => x.html).join('') : empty(t('profileActivity.noRequests', 'Nothing yet. Songs you request in a playlist or download from the library show up here.'));
   } else if (act.tab === 'fulfilled') {
     list.innerHTML = d.fulfilled_by_my_workers.length ? d.fulfilled_by_my_workers.map((s) => row(song(s),
-      [`asked by ${esc(s.requested_by || 'someone')}`, s.worker ? `on ${esc(s.worker)}` : '', when(s.created_at)].filter(Boolean).join(' · '))).join('')
-      : empty('Nothing yet. Run `la worker` to fetch songs people ask for.');
+      [esc(tf('library.askedBy', 'asked by {name}', { name: s.requested_by || t('profileActivity.someone', 'someone') })), s.worker ? esc(tf('profileActivity.onWorker', 'on {worker}', { worker: s.worker })) : '', when(s.created_at)].filter(Boolean).join(' · '))).join('')
+      : empty(t('profileActivity.noFulfilled', 'Nothing yet. Run `la worker` to fetch songs people ask for.'));
   } else {
     const offset = act.offsets.workers;
     list.innerHTML = d.workers.length ? d.workers.slice(offset, offset + PAGE_SIZE).map((w) => row(esc(w.name),
-      [`${w.jobs_done} job${w.jobs_done === 1 ? '' : 's'} done`, w.jobs_failed ? `${w.jobs_failed} failed` : '', w.last_connected_at ? `last connected ${when(w.last_connected_at)}` : ''].filter(Boolean).join(' · '),
-      w.online ? badge(w.busy ? 'theme-primary' : 'theme-success', w.busy ? 'busy' : 'online') : badge('theme-secondary', 'offline'))).join('')
-      : empty('No downloaders yet. Create a CLI token above and run `la worker` on a computer at home.');
+      [w.jobs_done === 1 ? t('profileActivity.jobsDoneOne', '1 job done') : tf('profileActivity.jobsDoneMany', '{count} jobs done', { count: w.jobs_done }), w.jobs_failed ? tf('profileActivity.jobsFailed', '{count} failed', { count: w.jobs_failed }) : '', w.last_connected_at ? tf('profileActivity.lastConnected', 'last connected {when}', { when: when(w.last_connected_at) }) : ''].filter(Boolean).join(' · '),
+      w.online ? badge(w.busy ? 'theme-primary' : 'theme-success', w.busy ? t('profileActivity.busy', 'busy') : t('profileActivity.online', 'online')) : badge('theme-secondary', t('profileActivity.offline', 'offline')))).join('')
+      : empty(t('profileActivity.noWorkers', 'No downloaders yet. Create a CLI token above and run `la worker` on a computer at home.'));
   }
   renderPager();
 }
@@ -111,9 +115,12 @@ function renderCounts(): void {
   set('workers', d.workers.length);
   const summary = maybeById('profile-activity-summary');
   if (summary) {
-    summary.textContent = `${c.uploaded || 0} song${c.uploaded === 1 ? '' : 's'} uploaded (${c.uploaded_by_workers || 0} by your downloaders) · `
-      + `${c.asked || 0} requested, ${c.asked_fulfilled || 0} fulfilled · ${c.downloads || 0} downloads started · `
-      + `${c.fulfilled_by_my_workers || 0} requests fulfilled by your downloaders`;
+    summary.textContent = [
+      c.uploaded === 1 ? tf('profileActivity.sumUploadedOne', '1 song uploaded ({byWorkers} by your downloaders)', { byWorkers: c.uploaded_by_workers || 0 }) : tf('profileActivity.sumUploaded', '{count} songs uploaded ({byWorkers} by your downloaders)', { count: c.uploaded || 0, byWorkers: c.uploaded_by_workers || 0 }),
+      tf('profileActivity.sumAsked', '{asked} requested, {fulfilled} fulfilled', { asked: c.asked || 0, fulfilled: c.asked_fulfilled || 0 }),
+      tf('profileActivity.sumDownloads', '{count} downloads started', { count: c.downloads || 0 }),
+      tf('profileActivity.sumFulfilled', '{count} requests fulfilled by your downloaders', { count: c.fulfilled_by_my_workers || 0 }),
+    ].join(' · ');
   }
 }
 
@@ -142,7 +149,7 @@ export async function loadProfileActivity(): Promise<void> {
     render();
   } catch (err) {
     const list = maybeById('profile-activity-list');
-    if (list) list.innerHTML = empty(`Could not load your activity: ${(err as Error).message}`);
+    if (list) list.innerHTML = empty(tf('profileActivity.failed', 'Could not load your activity: {error}', { error: (err as Error).message }));
   }
 }
 
@@ -152,6 +159,8 @@ export function setupProfileActivity(): void {
     b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     loadProfileActivity();
   }));
+  // The language is changed on this very page.
+  window.addEventListener('languageChanged', () => { if (act.data) { renderCounts(); render(); } });
   maybeById('profile-activity-prev')?.addEventListener('click', () => goToPage(-1));
   maybeById('profile-activity-next')?.addEventListener('click', () => goToPage(1));
 }

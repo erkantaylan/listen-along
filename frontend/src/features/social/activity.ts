@@ -8,7 +8,7 @@
 // Data: GET /api/activity/downloads, then socket activity:job (a row is new or
 // changed) and activity:progress (a running row's progress line). The rules
 // are in activity-rules.ts; the wording and badges are jobs.ts's.
-import { jobStatusText, thumbHtml, BADGES } from '../library/jobs.ts';
+import { badgeLabel, jobStatusText, thumbHtml, BADGES } from '../library/jobs.ts';
 import { MAX_ROWS, mergeJob, applyLoad, applyProgress, progressOf, failureKey, activeCount, isActive, rowTitle, rowTime } from './activity-rules.ts';
 import { formatLastSeen, escapeText } from './chat-format.ts';
 import { navigateTo, t } from '../../shared/ui.ts';
@@ -103,7 +103,7 @@ function metaHtml(job: ActivityRow): string {
 
 function createRow(job: ActivityRow): RowElement {
   const li: RowElement = document.createElement('li');
-  li.className = 'list-group-item activity-row';
+  li.className = 'activity-row';
   li.dataset.job = job.id;
   li.innerHTML = `${thumbHtml(job, 'activity-thumb')}<div class="min-w-0 flex-grow-1">`
     + '<div class="d-flex align-items-center gap-2 min-w-0"><span class="fw-medium text-truncate activity-title"></span><span class="badge badge-subtle ms-auto flex-shrink-0 activity-badge"></span></div>'
@@ -122,7 +122,8 @@ function updateRow(li: RowElement, job: ActivityRow) {
   const titleEl = li.querySelector('.activity-title') as HTMLElement;
   setText(titleEl, title);
   if (titleEl.title !== title) titleEl.title = title;
-  const [theme, label] = BADGES[job.status] || ['theme-secondary', job.status];
+  const [theme, word] = BADGES[job.status] || ['theme-secondary', job.status];
+  const label = badgeLabel(job.status, word);
   const badge = li.querySelector('.activity-badge') as HTMLElement;
   const badgeClass = `badge badge-subtle ms-auto flex-shrink-0 activity-badge ${theme}`;
   if (badge.className !== badgeClass) badge.className = badgeClass;

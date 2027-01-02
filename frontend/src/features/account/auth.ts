@@ -20,14 +20,14 @@ export function setupPendingRetry(): void {
   if (elements.pendingRetryBtn) {
     elements.pendingRetryBtn.addEventListener('click', async () => {
       elements.pendingRetryBtn.disabled = true;
-      elements.pendingRetryBtn.textContent = 'Checking...';
+      elements.pendingRetryBtn.textContent = t('pending.checking', 'Checking…');
       const status = await registerUser();
       if (status === 'approved' || status === 'unregistered') { window.location.reload(); }
       else if (status === 'rejected' || status === 'denied') { showRejectedView(); }
       else {
-        showToast('Still waiting for approval', 'info');
+        showToast(t('pending.still', 'Still waiting for approval'), 'info');
         elements.pendingRetryBtn.disabled = false;
-        elements.pendingRetryBtn.textContent = 'Check Status';
+        elements.pendingRetryBtn.textContent = t('pending.check', 'Check status');
       }
     });
   }
@@ -140,8 +140,8 @@ function setupLoginLogout(): void {
 export function showRejectedView(): void {
   showView('pending');
   if (elements.pendingIcon) elements.pendingIcon.textContent = '\u274C';
-  if (elements.pendingTitle) elements.pendingTitle.textContent = 'Access Denied';
-  if (elements.pendingMessage) elements.pendingMessage.textContent = 'Your account has been rejected by the admin. Contact the administrator for more information.';
+  if (elements.pendingTitle) elements.pendingTitle.textContent = t('pending.deniedTitle', 'Access denied');
+  if (elements.pendingMessage) elements.pendingMessage.textContent = t('pending.denied', 'Your account was rejected by the administrator. Contact them for more information.');
   if (elements.pendingRetryBtn) elements.pendingRetryBtn.style.display = 'none';
 }
 
@@ -244,7 +244,7 @@ async function saveProfilePage(): Promise<void> {
   // The people panel and chat pick the new name up from the server; without a
   // database the server only knows what we tell it.
   announceProfile(state.username, state.emoji);
-  showToast('Profile saved', 'success');
+  showToast(t('toast.profileSaved', 'Profile saved!'), 'success');
 }
 
 export async function loadProfilePage(): Promise<void> {

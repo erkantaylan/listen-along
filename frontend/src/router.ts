@@ -20,14 +20,15 @@
 // server answers them with a 301 too).
 //
 // Library query params (defaults are left out of the URL):
-//   tab=requests|downloads|broken ("Needs replacement": reported songs), status=fulfilled|dismissed|all (requests filter),
+//   tab=albums (album=<key>: one album's page) |
+//   requests|downloads|broken ("Needs replacement": reported songs), status=fulfilled|dismissed|all (requests filter),
 //   q=<search>, sort=title|artist, page=<n> (1-based)
 
-export type LibraryTab = 'library' | 'requests' | 'downloads' | 'broken';
+export type LibraryTab = 'library' | 'albums' | 'requests' | 'downloads' | 'broken';
 export type LibrarySort = 'recent' | 'title' | 'artist';
 export type RequestStatus = 'pending' | 'fulfilled' | 'dismissed' | 'all';
 
-export const LIBRARY_TABS: readonly LibraryTab[] = ['library', 'requests', 'downloads', 'broken'];
+export const LIBRARY_TABS: readonly LibraryTab[] = ['library', 'albums', 'requests', 'downloads', 'broken'];
 export const LIBRARY_SORTS: readonly LibrarySort[] = ['recent', 'title', 'artist'];
 export const REQUEST_STATUSES: readonly RequestStatus[] = ['pending', 'fulfilled', 'dismissed', 'all'];
 
@@ -38,6 +39,8 @@ export interface LibraryState {
   sort: LibrarySort;
   page: number;
   requestStatus: RequestStatus;
+  /** One album's page (albums.ts albumKey), on the albums tab; absent = the grid. */
+  album?: string;
 }
 
 export const LIBRARY_DEFAULTS: Readonly<LibraryState> = Object.freeze({ tab: 'library', query: '', sort: 'recent', page: 0, requestStatus: 'pending' });
@@ -143,6 +146,7 @@ function parseLibraryParams(params: URLSearchParams): LibraryState {
     sort: oneOf(LIBRARY_SORTS, sort) ? sort : LIBRARY_DEFAULTS.sort,
     page: Number.isFinite(page) && page > 1 ? page - 1 : 0,
     requestStatus: oneOf(REQUEST_STATUSES, status) ? status : LIBRARY_DEFAULTS.requestStatus,
+    ...(tab === 'albums' && params.get('album') ? { album: (params.get('album') as string).slice(0, 400) } : {}),
   };
 }
 
@@ -165,6 +169,7 @@ export function libraryPath(playlistId: string | null | undefined, lib: Partial<
   const s: LibraryState = { ...LIBRARY_DEFAULTS, ...lib };
   const params = new URLSearchParams();
   if (s.tab !== LIBRARY_DEFAULTS.tab) params.set('tab', s.tab);
+  if (s.tab === 'albums' && s.album) params.set('album', s.album);
   if (s.requestStatus !== LIBRARY_DEFAULTS.requestStatus) params.set('status', s.requestStatus);
   if (s.query) params.set('q', s.query);
   if (s.sort !== LIBRARY_DEFAULTS.sort) params.set('sort', s.sort);

@@ -51,7 +51,7 @@ export function groupPlaylists<P extends FilterablePlaylist>(playlists: P[], que
 // The sidebar's filter chips and sort choices. Ownership comes only from the
 // server's `isOwner`, and `visibility` is the server's too.
 export const PLAYLIST_FILTERS = ['all', 'mine', 'public', 'private'] as const;
-export const PLAYLIST_SORTS = ['date', 'name'] as const;
+export const PLAYLIST_SORTS = ['date', 'name', 'recent'] as const;
 export type PlaylistFilter = typeof PLAYLIST_FILTERS[number];
 export type PlaylistSort = typeof PLAYLIST_SORTS[number];
 
@@ -68,14 +68,21 @@ const byName = <P extends FilterablePlaylist>(titleOf: (p: P) => string) => (a: 
   || byDate(a, b);
 const byDate = (a: FilterablePlaylist, b: FilterablePlaylist): number => byNewest(a, b) || String(a.id).localeCompare(String(b.id));
 
+/** When a playlist was last played here (ms), or nothing (recents.ts). */
+export type LastPlayed = (id: string) => number | null | undefined;
+// Recently played first; the ones never played here follow by date.
+const byPlayed = (lastPlayed: LastPlayed) => (a: FilterablePlaylist, b: FilterablePlaylist): number => (lastPlayed(String(b.id)) || 0) - (lastPlayed(String(a.id)) || 0) || byDate(a, b);
+const comparer = <P extends FilterablePlaylist>(sort: PlaylistSort, titleOf: (p: P) => string, lastPlayed: LastPlayed): (a: P, b: P) => number => (sort === 'name' ? byName(titleOf) : sort === 'recent' ? byPlayed(lastPlayed) : byDate);
+
 /** A copy of the list in the sidebar's sort (the order inside a group, and inside a folder). */
-export function sortPlaylists<P extends FilterablePlaylist>(playlists: readonly P[], sort: PlaylistSort = 'date', titleOf: (p: P) => string = (p: P) => p.name || p.id || ''): P[] {
-  return playlists.slice().sort(sort === 'name' ? byName(titleOf) : byDate);
+export function sortPlaylists<P extends FilterablePlaylist>(playlists: readonly P[], sort: PlaylistSort = 'date', titleOf: (p: P) => string = (p: P) => p.name || p.id || '', lastPlayed: LastPlayed = () => null): P[] {
+  return playlists.slice().sort(comparer(sort, titleOf, lastPlayed));
 }
 
 // What the sidebar draws: [{ key, rows }], empty groups gone, plus the count.
 // Pinned is always on top and takes the chosen sort too. By date the rest stays
-// in Your / Public groups; by name it is one list, as groups would break A-Z.
+// in Your / Public groups; by name or last played it is one list, as groups would
+// break the order.
 // titleOf: the name as shown, for playlists without one.
 export type PlaylistGroupKey = 'pinned' | 'mine' | 'others' | 'rest';
 export interface PlaylistGroup<P> {
@@ -87,19 +94,20 @@ export interface ArrangeOptions<P> {
   filter?: PlaylistFilter;
   sort?: PlaylistSort;
   titleOf?: (p: P) => string;
+  lastPlayed?: LastPlayed;
 }
 export interface ArrangedPlaylists<P> {
   groups: PlaylistGroup<P>[];
   count: number;
 }
 
-export function arrangePlaylists<P extends FilterablePlaylist>(playlists: P[], { query = '', filter = 'all', sort = 'date', titleOf = (p: P) => p.name || p.id || '' }: ArrangeOptions<P> = {}): ArrangedPlaylists<P> {
+export function arrangePlaylists<P extends FilterablePlaylist>(playlists: P[], { query = '', filter = 'all', sort = 'date', titleOf = (p: P) => p.name || p.id || '', lastPlayed = () => null }: ArrangeOptions<P> = {}): ArrangedPlaylists<P> {
   const shown = playlists.filter(p => matchesFilter(p, filter) && matchesQuery(p, query));
-  const compare: (a: P, b: P) => number = sort === 'name' ? byName(titleOf) : byDate;
+  const compare = comparer(sort, titleOf, lastPlayed);
   const rest = shown.filter(p => !p.pinnedByMe).sort(compare);
   const groups: PlaylistGroup<P>[] = [
     { key: 'pinned' as const, rows: shown.filter(p => p.pinnedByMe).sort(compare) },
-    ...(sort === 'name'
+    ...(sort !== 'date'
       ? [{ key: 'rest' as const, rows: rest }]
       : [{ key: 'mine' as const, rows: rest.filter(p => p.isOwner) }, { key: 'others' as const, rows: rest.filter(p => !p.isOwner) }]),
   ].filter(g => g.rows.length);

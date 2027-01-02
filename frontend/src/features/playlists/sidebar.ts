@@ -1,14 +1,14 @@
-// The playlists sidebar ("Your Library"): a fixed left column from 768px, a
-// drawer opened from the navbars below that, plus the row of places above the
-// page there (#app-places; DESIGN.md "Playlists sidebar").
-// Two panels: the places (Home, Radio, Artists, Music library; links handled by
-// app-page.ts's data-spa-link, the library by app.ts) over the playlists.
+// The playlists sidebar: a fixed left column from 768px. Two panels: the places
+// (Home, Radio, Artists, Library & Downloads; links handled by app-page.ts's
+// data-spa-link, the library by app.ts) over the playlists. Below 768px the places
+// are the tab bar at the bottom (#app-places) and the lower panel is the library's
+// Playlists page (body.plnav-open, overlay-history.ts: Back closes it).
 // The column is expanded or a 72px rail of avatars: the user's choice, else
 // automatic by the room left for the page (panel-widths.ts, layout-rules.ts).
 // The list comes from playlist-store.ts and the user's own folders from
 // folder-store.ts; what goes where is folder-tree.ts. Everything here only
 // navigates, pins, files and filters; the server decides what may be seen.
-import { escapeHtml, navigateTo, t, trapFocus } from '../../shared/ui.ts';
+import { escapeHtml, navigateTo, t } from '../../shared/ui.ts';
 import { parseRoute, playlistPath } from '../../router.ts';
 import { PLAYLIST_FILTERS, PLAYLIST_SORTS, playlistCoverIndex, playlistInitials } from './playlist-filter.ts';
 import type { PlaylistFilter, PlaylistGroupKey, PlaylistSort } from './playlist-filter.ts';
@@ -26,6 +26,9 @@ import { buildSidebarTree, parseCollapsed } from './folder-tree.ts';
 import type { FolderNode, SidebarTree } from './folder-tree.ts';
 import { folderOfPlaylist, getFolder, getFolders, foldersLoaded, loadFolders, moveToFolder, onFolders, removeFromFolder } from './folder-store.ts';
 import { FOLDER_OPEN_SVG, FOLDER_SVG, folderCountText, folderMenuItems, moveToFolderItem, openNewFolderDialog } from './folder-actions.ts';
+import { closeOverlay, openOverlay, registerOverlay } from '../../shared/overlay-history.ts';
+import { playlistLastPlayed, onRecents } from '../../shared/recents.ts';
+import { watchFade } from '../library/library-chips.ts';
 import type { PlaylistFolder, PlaylistSummary } from '../../shared/types.ts';
 
 const PIN_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg>';
@@ -34,7 +37,8 @@ const PLUS_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true
 const CHEVRON_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>';
 
 const POLL_MS = 30000;
-const DRAWER_MQ = '(width < 768px)';
+/** Below this width the list is a page of its own. */
+const PAGE_MQ = '(width < 768px)';
 // Dragging a row onto a folder: a mouse only (touch keeps scrolling and the long-press menu).
 const DRAG_MQ = '(hover: hover) and (pointer: fine)';
 const FILTER_KEY = 'listen-sidebarFilter';
@@ -57,7 +61,6 @@ let sort: PlaylistSort = 'date';
 let collapsed = new Set<string>(); // folder ids the user closed, in this browser
 let closedInSearch = new Set<string>(); // matching folders closed during the current search (a search opens them)
 let lastHtml: string | null = null;
-let drawerReturnFocus: HTMLElement | null = null;
 let dragging: { id: string; from: string | null } | null = null;
 let renderDeferred = false;
 
@@ -102,7 +105,7 @@ function rowHtml(p: PlaylistSummary, currentId: string | null, nowId: string | n
 
 function groupHtml(key: PlaylistGroupKey, heading: string, rows: PlaylistSummary[], currentId: string | null, tree: SidebarTree<PlaylistSummary, PlaylistFolder>): string {
   const id = `plnav-group-${key}`;
-  return `<h3 id="${id}" class="fs-xs fw-semibold fg-3 text-uppercase people-heading">${escapeHtml(heading)}</h3>`
+  return `<h3 id="${id}" class="people-heading">${escapeHtml(heading)}</h3>`
     + listGroupHtml(`aria-labelledby="${id}"`, key, rows, currentId, tree);
 }
 
@@ -151,14 +154,14 @@ function folderHtml(node: FolderNode<PlaylistSummary, PlaylistFolder>, currentId
 function foldersHtml(nodes: FolderNode<PlaylistSummary, PlaylistFolder>[], currentId: string | null): string {
   const nowId = playingId();
   const rail = isRail();
-  return `<h3 id="plnav-group-folders" class="fs-xs fw-semibold fg-3 text-uppercase people-heading">${escapeHtml(t('folders.heading', 'Folders'))}</h3>`
+  return `<h3 id="plnav-group-folders" class="people-heading">${escapeHtml(t('folders.heading', 'Folders'))}</h3>`
     + `<ul class="list-group list-group-flush plnav-list plnav-folders" aria-labelledby="plnav-group-folders">${nodes.map((n) => folderHtml(n, currentId, nowId, rail)).join('')}</ul>`;
 }
 
 // The rail has no chips to show or reset a filter, so it lists everything.
 const activeFilter = (): PlaylistFilter => (isRail() ? 'all' : filter);
 const tree = (): SidebarTree<PlaylistSummary, PlaylistFolder> => buildSidebarTree(getPlaylists(), getFolders(), {
-  query, filter: activeFilter(), sort, rail: isRail(), collapsed, closedInSearch, titleOf: (p: PlaylistSummary) => playlistTitle(p.name, p.id),
+  query, filter: activeFilter(), sort, lastPlayed: playlistLastPlayed, rail: isRail(), collapsed, closedInSearch, titleOf: (p: PlaylistSummary) => playlistTitle(p.name, p.id),
 });
 
 function newPlaylistButton(): string {
@@ -263,15 +266,13 @@ function syncPlaces(): void {
   const artists = !library && (route.view === 'artists' || route.view === 'artist');
   const search = !library && route.view === 'search';
   const current: Record<string, boolean> = {
-    'plnav-nav-search': search,
-    'places-search': search,
+    'places-search': search && !isPlaylistsPageOpen(),
     'plnav-nav-home': home,
     'plnav-nav-artists': artists,
     'plnav-nav-library': library,
-    'places-home': home,
-    'places-radio': !library && route.view === 'radio',
-    'places-artists': artists,
-    'places-library': library,
+    'places-home': (home || (!library && route.view === 'radio')) && !isPlaylistsPageOpen(),
+    'places-library': library || artists || isPlaylistsPageOpen(),
+    'places-friends': route.view === 'social' && !isPlaylistsPageOpen(),
   };
   for (const [id, on] of Object.entries(current)) {
     const el = maybeById(id);
@@ -422,15 +423,11 @@ function syncChips(): void {
   chips.querySelectorAll<HTMLElement>('[data-plnav-filter]').forEach((chip) => {
     const on = chip.dataset.plnavFilter === filter;
     chip.setAttribute('aria-pressed', on ? 'true' : 'false');
-    if (!on) return;
-    // Only the chips scroll: scrollIntoView could also move the page or a closed drawer.
-    if (chip.offsetLeft < chips.scrollLeft) chips.scrollLeft = chip.offsetLeft - chips.offsetLeft;
-    else if (chip.offsetLeft + chip.offsetWidth > chips.scrollLeft + chips.clientWidth) chips.scrollLeft = chip.offsetLeft + chip.offsetWidth - chips.clientWidth;
   });
 }
 
 function syncSortButton(): void {
-  const name = sort === 'name' ? t('sidebar.sortName', 'Name') : t('sidebar.sortDate', 'Date');
+  const name = sort === 'name' ? t('sidebar.sortName', 'Name') : sort === 'recent' ? t('sidebar.sortRecent', 'Recent') : t('sidebar.sortDate', 'Date');
   const label = t('sidebar.sortLabel', `Sort playlists: ${name}`, { sort: name });
   const btn = $('plnav-sort');
   $('plnav-sort-label').textContent = name;
@@ -458,9 +455,10 @@ function openSortMenu(btn: HTMLElement, keyboard: boolean): void {
   const choice = (value: PlaylistSort, label: string): MenuItem => ({ label, checked: sort === value, onSelect: () => setSort(value) });
   openContextMenu({ anchor: btn }, [
     { header: t('sidebar.sortBy', 'Sort by') },
-    choice('name', t('sidebar.sortNameLong', 'Name (A–Z)')),
+    choice('recent', t('sidebar.sortRecentLong', 'Recently played')),
     choice('date', t('sidebar.sortDateLong', 'Date created')),
-  ], { label: t('sidebar.sortBy', 'Sort by'), trigger: btn, focusFirst: keyboard, className: 'plnav-sort-menu' });
+    choice('name', t('sidebar.sortNameLong', 'Name (A–Z)')),
+  ], { sheet: true, label: t('sidebar.sortBy', 'Sort by'), trigger: btn, focusFirst: keyboard, className: 'plnav-sort-menu' });
 }
 
 function setupFilterAndSort(): void {
@@ -473,10 +471,11 @@ function setupFilterAndSort(): void {
   chips.addEventListener('click', (e) => {
     const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-plnav-filter]');
     if (!chip) return;
-    // The chips in index.html carry one of PLAYLIST_FILTERS.
+    // The chips in index.html carry one of PLAYLIST_FILTERS; none pressed = everything ('all').
     const value = chip.dataset.plnavFilter as PlaylistFilter;
     setFilter(value === filter ? 'all' : value); // tapping the active chip resets
   });
+  watchFade(chips);
   // The scrollbar is hidden: a mouse wheel moves the line sideways.
   chips.addEventListener('wheel', (e) => {
     if (!e.deltaY || chips.scrollWidth <= chips.clientWidth) return;
@@ -515,34 +514,26 @@ function setupRail(): void {
   syncRail();
 }
 
-// ------------------------------------------------------------- drawer
+// ------------------------------------------------- the phone's Playlists page
 
-const isDrawerMode = (): boolean => window.matchMedia(DRAWER_MQ).matches;
+const PAGE = 'playlists';
+const isPageMode = (): boolean => window.matchMedia(PAGE_MQ).matches;
+export const isPlaylistsPageOpen = (): boolean => document.body.classList.contains('plnav-open');
 
-function setDrawerExpanded(open: boolean): void {
-  document.querySelectorAll('[data-plnav-open]').forEach(b => b.setAttribute('aria-expanded', open ? 'true' : 'false'));
+/** Below 768px: the playlists as a page (the library's first chip). */
+export function openPlaylistsPage(): void {
+  if (isPageMode()) openOverlay(PAGE);
 }
 
-function openDrawer(trigger: HTMLElement | null): void {
-  drawerReturnFocus = trigger || null;
-  document.body.classList.add('plnav-open');
-  $('plnav-backdrop').hidden = false;
-  setDrawerExpanded(true);
-  $('plnav-close').focus({ preventScroll: true });
-}
-
-export function closeDrawer({ restoreFocus = false }: { restoreFocus?: boolean } = {}): void {
-  if (!document.body.classList.contains('plnav-open')) return;
-  document.body.classList.remove('plnav-open');
-  $('plnav-backdrop').hidden = true;
-  setDrawerExpanded(false);
-  const back = drawerReturnFocus;
-  drawerReturnFocus = null;
-  if (restoreFocus && back && document.contains(back)) back.focus({ preventScroll: true });
+function setPageOpen(open: boolean): void {
+  if (open && !isPageMode()) return;
+  document.body.classList.toggle('plnav-open', open);
+  if (open) $('app-sidebar').scrollTop = 0;
+  refresh();
+  document.dispatchEvent(new CustomEvent('app:viewchange'));
 }
 
 function goTo(id: string): void {
-  closeDrawer();
   navigateTo(playlistPath(id));
 }
 
@@ -559,7 +550,7 @@ function menuItemsFor(row: HTMLElement): MenuItem[] | null {
   if (!pl) return null;
   return playlistMenuItems(pl, {
     returnFocus,
-    onPlay: () => { closeDrawer(); quickPlayPlaylist(id); },
+    onPlay: () => { quickPlayPlaylist(id); },
     onTogglePin: () => togglePlaylistPin(id),
     folderItem: moveToFolderItem(id, { returnFocus, onCreated: revealFolder }),
     onChanged: () => loadPlaylists(),
@@ -599,24 +590,23 @@ export function setupSidebar(): void {
   });
   $('plnav-search-clear').addEventListener('click', () => { setQuery(''); search.focus(); });
 
-  $('plnav-new').addEventListener('click', (e) => { closeDrawer(); openNewPlaylistDialog(isDrawerMode() ? null : e.currentTarget as HTMLElement); });
+  $('plnav-new').addEventListener('click', (e) => { openNewPlaylistDialog(e.currentTarget as HTMLElement); });
   $('plnav-new-folder').addEventListener('click', (e) => {
     openNewFolderDialog({ returnFocus: e.currentTarget as HTMLElement, onCreated: revealFolder });
   });
   $('plnav-home').addEventListener('click', (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault();
-    closeDrawer();
     navigateTo('/');
   });
-  $('plnav-profile').addEventListener('click', () => { closeDrawer(); navigateTo('/profile'); });
+  $('plnav-profile').addEventListener('click', () => { navigateTo('/profile'); });
 
-  // Rows are rendered with data-playlist-id or data-folder-id; the "all" chip is in index.html.
+  // Rows are rendered with data-playlist-id or data-folder-id; the chips are in index.html.
   list.addEventListener('click', (e) => {
     const target = e.target as HTMLElement;
-    if (target.closest('.plnav-empty-new')) { closeDrawer(); openNewPlaylistDialog(null); return; }
+    if (target.closest('.plnav-empty-new')) { openNewPlaylistDialog(null); return; }
     if (target.closest('.plnav-empty-clear')) { setQuery(''); search.focus(); return; }
-    if (target.closest('.plnav-empty-all')) { setFilter('all'); ($('plnav-chips').querySelector('[data-plnav-filter="all"]') as HTMLElement).focus(); return; }
+    if (target.closest('.plnav-empty-all')) { setFilter('all'); ($('plnav-chips').querySelector('[data-plnav-filter]') as HTMLElement).focus(); return; }
     const folderRow = target.closest<HTMLElement>('.plnav-folder-row');
     if (folderRow) {
       if (target.closest('.plnav-menu-btn')) return;
@@ -652,24 +642,14 @@ export function setupSidebar(): void {
   });
   setupDragAndDrop(list);
 
-  // Drawer (below 768px).
-  document.addEventListener('click', (e) => {
-    const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-plnav-open]');
-    if (btn) openDrawer(btn);
-  });
-  $('plnav-close').addEventListener('click', () => closeDrawer({ restoreFocus: true }));
-  $('plnav-backdrop').addEventListener('click', () => closeDrawer({ restoreFocus: true }));
-  $('app-sidebar').addEventListener('keydown', (e) => {
-    if (!document.body.classList.contains('plnav-open')) return;
-    if (e.key === 'Escape') { e.stopPropagation(); closeDrawer({ restoreFocus: true }); return; }
-    trapFocus($('app-sidebar'), e);
-  });
-  window.matchMedia(DRAWER_MQ).addEventListener('change', () => closeDrawer());
+  registerOverlay(PAGE, isPlaylistsPageOpen, setPageOpen);
+  window.matchMedia(PAGE_MQ).addEventListener('change', () => { if (isPlaylistsPageOpen()) closeOverlay(PAGE); });
   // A mouse plugged in or out: rows become draggable or not.
   window.matchMedia(DRAG_MQ).addEventListener('change', render);
 
-  // The current row and place follow the address bar; any navigation closes the drawer.
-  window.addEventListener('popstate', () => { closeDrawer(); refresh(); });
+  // The current row and place follow the address bar.
+  window.addEventListener('popstate', refresh);
+  onRecents(() => { if (sort === 'recent') render(); });
   document.addEventListener('app:viewchange', refresh);
   window.addEventListener('languageChanged', () => { lastHtml = null; render(); });
   // The playlist playing right now has the equaliser.

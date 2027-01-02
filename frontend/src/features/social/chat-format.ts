@@ -1,6 +1,8 @@
 // Pure helpers for the global chat and people panel (social.ts). No DOM, so
 // they are unit tested in Node (chat-format.test.ts).
 
+import { dateLocale, relativeTime } from '../../shared/relative-time.ts';
+
 const HTML_ESCAPES: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export function escapeText(text: unknown): string {
   return String(text ?? '').replace(/[&<>"']/g, ch => HTML_ESCAPES[ch]);
@@ -35,27 +37,16 @@ export function formatMessageHtml(text: unknown): string {
   return out + escapeText(s.slice(last));
 }
 
-// "just now", "5m ago", "3h ago", "2d ago", then a date.
-export function formatLastSeen(ts: number | null | undefined, now = Date.now()): string {
-  if (!ts) return '';
-  const diff = Math.max(0, now - ts);
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  return new Date(ts).toLocaleDateString();
-}
+/** When someone was last here (relative-time.ts). */
+export const formatLastSeen = relativeTime;
 
 // Time of a chat message: "14:05" today, else "3 Mar 14:05".
 export function formatMessageTime(ts: number, now = Date.now()): string {
   const d = new Date(ts);
-  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const time = d.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
   const today = new Date(now);
   if (d.toDateString() === today.toDateString()) return time;
-  return `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${time}`;
+  return `${d.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })} ${time}`;
 }
 
 // Online people first (playing before idle, then by name), offline people by

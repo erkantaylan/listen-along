@@ -27,7 +27,7 @@ describe('frontend: Library & Downloads label', () => {
   it('no default text or fallback keeps the old name', () => {
     for (const f of ['index.html', 'src/features/playlists/playlist.ts', 'src/app.ts']) assert.doesNotMatch(read(f), /Music library (&amp;|&) requests/, f);
     const bound = html.match(/<[^>]*data-i18n(-title|-aria-label)?="landing\.library"[^>]*>[^<]*/g) || [];
-    assert.ok(bound.length >= 4, 'sidebar, phone row and Home button use the key');
+    assert.ok(bound.length >= 3, 'the sidebar (title and label) and the phone tab use the key');
     for (const el of bound) assert.match(el, /Library &amp; Downloads/, el);
   });
 });
@@ -47,14 +47,23 @@ describe('frontend: language setting', () => {
 });
 
 describe('frontend: tabs', () => {
-  it('every tab set is the shared segmented control, with its switching hooks', () => {
-    assert.match(html, /<div id="plnav-chips" class="app-seg app-seg-fill plnav-chips" role="group"/);
-    assert.equal((html.match(/<button type="button" data-plnav-filter="(all|mine|public|private)" aria-pressed="(true|false)"/g) || []).length, 4);
-    assert.match(html, /<nav class="app-seg[^"]*libpage-tabs"/);
-    assert.equal((html.match(/<button class="libpage-tab( active)?" data-libtab="(library|requests|downloads|broken)"/g) || []).length, 4);
+  it('the sidebar filter is three chips: none pressed is everything, so there is no All', () => {
+    assert.match(html, /<div id="plnav-chips" class="chips plnav-chips" role="group"/);
+    assert.deepEqual([...html.matchAll(/class="chip chip-filter chip-sm" data-plnav-filter="(\w+)" aria-pressed="false"/g)].map((x) => x[1]), ['mine', 'public', 'private']);
+    assert.doesNotMatch(html, /data-plnav-filter="all"/);
+  });
+  it('the library’s kind chips are one row everywhere, Albums among them', () => {
+    const chips = read('src/features/library/library-chips.ts');
+    assert.match(chips, /\['playlists', 'library', 'artists', 'albums', 'requests', 'downloads', 'broken'\]/);
+    assert.equal((html.match(/data-library-chips/g) || []).length, 3, 'the library, Artists and the phone’s playlists page');
+    assert.doesNotMatch(html, /libpage-tab"|role="tab"/);
+    for (const lang of ['en', 'tr']) for (const k of ['tabRequests', 'tabDownloads', 'tabBroken', 'sections']) assert.ok(locale(lang).library[k], `${lang} library.${k}`);
+  });
+  it('the segmented control stays where every option must be seen', () => {
     assert.match(html, /<nav class="app-seg[^"]*profile-activity-tabs"/);
     assert.equal((html.match(/data-activity-tab="(uploaded|asked|fulfilled|workers)"/g) || []).length, 4);
-    assert.doesNotMatch(html, /nav-underline|plnav-chip"|class="btn btn-sm plnav-chip/);
+    assert.match(html, /class="app-seg app-seg-fill sound-seg"/);
+    assert.doesNotMatch(html, /nav-underline/);
   });
   it('the current tab is a tint, never an edge', () => {
     const css = read('theme.css');
@@ -96,23 +105,62 @@ describe('frontend: the shell top bar and the playlist header', () => {
     assert.match(css, /body\.has-plnav\.has-topbar \.app-search \{ left: var\(--app-sidebar-width\); \}/);
     assert.doesNotMatch(bar[1], /border|box-shadow/);
   });
-  it('the playlist page: header, then one toolbar; no Add songs, library button or stats pills', () => {
+  it('the playlist page: a sticky bar, the header with its facts, one action row with the list tools at its end, then the list', () => {
     const playlist = viewHtml('playlist-view');
-    assert.doesNotMatch(playlist, /add-songs-btn|browse-library-btn|class="playlist-stats"|add-song"/);
+    assert.doesNotMatch(playlist, /browse-library-btn|class="playlist-stats"|queue-toolbar|clear-queue-btn|download-queue-btn/);
+    const order = ['class="page-bar"', 'class="page-head"', 'class="page-actions"', 'id="queue-tools"', 'id="queue-head"', 'id="queue-list"'].map((s) => playlist.indexOf(s));
+    assert.ok(order.every((at) => at > 0), 'every part is there');
+    assert.deepEqual(order, [...order].sort((a, b) => a - b));
     assert.match(playlist, /id="playlist-meta-text"[^>]*>.*id="playlist-owner".*id="playlist-stats".*id="user-count"/);
-    const toolbar = playlist.slice(playlist.indexOf('queue-toolbar'), playlist.indexOf('playlist-download-progress'));
-    for (const id of ['queue-search-input', 'queue-sort', 'download-queue-btn', 'clear-queue-btn']) assert.match(toolbar, new RegExp(`id="${id}"`), id);
-    assert.ok(toolbar.indexOf('queue-search-input') < toolbar.indexOf('queue-sort'), 'filter first');
+    assert.equal((playlist.match(/class="btn-play"/g) || []).length, 1, 'one accent button');
+    const actions = playlist.slice(order[2], order[3]);
+    for (const id of ['playlist-play', 'playlist-shuffle', 'add-songs-btn', 'pin-btn', 'share-btn', 'playlist-menu-btn', 'edit-queue-btn']) assert.match(actions, new RegExp(`id="${id}"`), id);
     for (const lang of ['en', 'tr']) {
       const l = locale(lang);
-      for (const k of ['addSongs', 'addSongsHint', 'openLibrary', 'musicLibrary']) assert.equal(l.search[k], undefined, `${lang} search.${k}`);
-      for (const k of ['emptyHintReadOnly', 'emptyHintSearch', 'emptyHintTouch', 'findSongs']) assert.ok(l.queue[k], `${lang} queue.${k}`);
-      assert.match(l.queue.emptyHintSearch, /\{key\}/);
+      for (const k of ['openLibrary', 'musicLibrary']) assert.equal(l.search[k], undefined, `${lang} search.${k}`);
+      for (const k of ['empty', 'emptyReadOnly', 'searchLabel']) assert.ok(l.queue[k], `${lang} queue.${k}`);
+      for (const k of ['custom', 'title', 'artist', 'addedBy', 'addedAt', 'duration']) assert.ok(l.sort[k], `${lang} sort.${k}`);
+      assert.ok(l.playlist.addSongs);
     }
+  });
+  it('both locales have the same strings', () => {
+    const keys = (o: Record<string, unknown>, at = ''): string[] => Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' ? keys(v as Record<string, unknown>, `${at}${k}.`) : [`${at}${k}`]));
+    assert.deepEqual(keys(locale('tr')).sort(), keys(locale('en')).sort());
   });
   it('the library is as wide as the page panel', () => {
     assert.match(css, /\.libpage-container \{ max-width: none;/);
     assert.doesNotMatch(css, /\.libpage-header > \.container \{ max-width: 56rem/);
+  });
+});
+
+// No accent edges: nothing in our CSS may put a bar on one side of anything.
+describe('frontend: no one-sided edges', () => {
+  const ALLOWED: string[] = [];
+  const edges = (css: string): string[] => {
+    const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    return [
+      ...(plain.match(/border-(left|inline-start|inline-end)(-width|-color|-style)?:[^;}]*/g) || []),
+      ...(plain.match(/box-shadow:[^;}]*\binset\b[^;}]*/g) || []),
+    ].map((d) => d.trim()).filter((d) => !/:\s*(0|none)$/.test(d));
+  };
+  for (const f of ['theme.css', 'app.css']) {
+    it(`${f} has no border-left, border-inline-start or inset shadow`, () => {
+      assert.deepEqual(edges(read(f)).filter((d) => !ALLOWED.includes(d)), []);
+    });
+  }
+  it('the check itself finds one', () => {
+    assert.deepEqual(edges('a { border-left: 3px solid red; } b { box-shadow: inset 2px 0 0 red; }'), ['border-left: 3px solid red', 'box-shadow: inset 2px 0 0 red']);
+  });
+});
+
+describe('frontend: the font', () => {
+  it('is self-hosted, with its licence', () => {
+    const css = read('theme.css');
+    const files = [...css.matchAll(/url\("(\/vendor\/figtree-[^"]+)"\)/g)].map((m) => m[1]);
+    assert.equal(files.length, 2);
+    for (const f of files) assert.ok(fs.existsSync(path.join(FRONTEND, f)), f);
+    assert.ok(fs.existsSync(path.join(FRONTEND, 'vendor/figtree-5.2.10/LICENSE')));
+    assert.doesNotMatch(css + read('app.css') + html, /fonts\.(googleapis|gstatic)\.com/);
   });
 });
 
@@ -135,5 +183,12 @@ describe('frontend: GitHub link in the sidebar', () => {
   it('keeps the About card link and has a name in both locales', () => {
     assert.match(viewHtml('profile-view'), /href="https:\/\/github\.com\/erkantaylan\/listen-along"/);
     assert.ok(locale('en').appMeta.source && locale('tr').appMeta.source);
+  });
+});
+
+describe('frontend: the page is well formed', () => {
+  it('no id twice', () => {
+    const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), []);
   });
 });

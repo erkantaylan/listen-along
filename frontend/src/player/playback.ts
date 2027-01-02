@@ -3,10 +3,12 @@
 // (listener:now-playing, presence:now-playing). Listening along with another
 // user is listen-along.ts.
 import { state, elements, STORAGE_KEYS, storageSet } from '../shared/state.ts';
-import { escapeHtml, getCoverUrl, sanitizeUrl, showToast, syncRangeFill, t } from '../shared/ui.ts';
+import { escapeHtml, showToast, syncRangeFill, t } from '../shared/ui.ts';
+import { NOTE_SVG, songCover } from '../shared/covers.ts';
 import { player } from './player.ts';
 import { refreshPlayerBar } from './player-bar.ts';
 import { clearFailureFor } from './playback-failures.ts';
+import { viewedQueue } from '../features/queue/queue-sort.ts';
 import type { RepeatMode } from './player-queue.ts';
 import type { DownloadProgressPayload, DownloadStatusPayload, Track, UsersUpdatedPayload } from '../shared/types.ts';
 
@@ -47,7 +49,7 @@ export function viewedContext(): { playlistId: string | null; name: string | nul
 // Start the playlist on screen from its first song (shuffle, when on, takes over
 // from the next one). Songs waiting as requests are not in the queue.
 export function playViewedFromTop(): void {
-  if (state.queue.length) player.playFrom(viewedContext(), state.queue, 0);
+  if (state.queue.length) player.playFrom(viewedContext(), viewedQueue(), 0);
   else showToast(t('landing.emptyPlaylist', 'This playlist has no songs yet'), 'info');
 }
 
@@ -69,6 +71,7 @@ export function cycleRepeatMode(): void {
   const newRepeat = cycle[state.repeatMode] || 'off';
   state.repeatMode = newRepeat;
   storageSet(STORAGE_KEYS.REPEAT_MODE, newRepeat);
+  player.repeatChanged();
   updatePlaybackModeUI();
 }
 
@@ -76,14 +79,17 @@ export function toggleShuffle(): void {
   const newShuffle = !state.isShuffleEnabled;
   state.isShuffleEnabled = newShuffle;
   storageSet(STORAGE_KEYS.SHUFFLE_ENABLED, String(newShuffle));
+  player.setShuffle(newShuffle);
   updatePlaybackModeUI();
 }
 
-// Full-player buttons. With nothing loaded, Play starts the playlist on screen.
+// Full-player buttons. With nothing loaded, Play starts the songs added by hand,
+// else the playlist on screen.
 export function togglePlayback(): void {
   if (player.track) { player.toggle(); return; }
+  if (player.upcoming(0).manual.length) { player.next(); return; }
   if (state.viewPlay) { state.viewPlay(); return; }
-  if (state.playlistId && state.queue.length) player.playFrom(viewedContext(), state.queue, 0);
+  if (state.playlistId && state.queue.length) player.playFrom(viewedContext(), viewedQueue(), 0);
 }
 
 export function playPrevious(): void { player.previous(); }
@@ -99,51 +105,57 @@ export function seekTo(): void {
 // "artist · from" line and the enabled controls are player-bar.ts.
 export function updateNowPlaying(track: Track | null | undefined): void {
   if (!track) { resetNowPlaying(); refreshPlayerBar(); return; }
-  elements.trackTitle.textContent = track.title || 'Unknown Track';
-  elements.trackArtist.textContent = track.artist || '';
-  const thumbUrl = track.id ? getCoverUrl(track.id, track.thumbnail) : sanitizeUrl(track.thumbnail);
-  if (thumbUrl) { elements.albumArt.innerHTML = `<img src="${escapeHtml(thumbUrl)}" alt="">`; }
-  else { elements.albumArt.innerHTML = NOTE_ART; }
+  // The cover (covers.ts): the note on the artist's colour, the picture over it.
+  const cover = songCover(track);
+  elements.albumArt.className = `app-thumb album-art${cover.colour ? ` cover-${cover.colour}` : ''}`;
+  elements.albumArt.innerHTML = NOTE_SVG + (cover.src ? `<img src="${escapeHtml(cover.src)}" alt="" referrerpolicy="no-referrer">` : '');
   refreshPlayerBar();
 }
-
-const NOTE_ART = '<span class="placeholder-art"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg></span>';
 
 function resetNowPlaying(): void {
   elements.progressBar.value = String(0);
   syncRangeFill(elements.progressBar);
   elements.currentTime.textContent = '0:00';
   elements.duration.textContent = '0:00';
-  elements.albumArt.innerHTML = NOTE_ART;
+  elements.albumArt.className = 'app-thumb album-art';
+  elements.albumArt.innerHTML = NOTE_SVG;
 }
 
 
+/** A play button's glyph and label: play, or pause while something sounds. */
+export function paintPlayIcon(btn: HTMLElement, playing: boolean): void {
+  (btn.querySelector('svg') as SVGSVGElement).innerHTML = playing ? '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
+  const label = playing ? t('player.pause', 'Pause') : t('player.play', 'Play');
+  btn.setAttribute('aria-label', label);
+  btn.title = label;
+}
+
 export function updatePlayButton(): void {
-  const icon = elements.playBtn.querySelector('svg') as SVGSVGElement;
-  if (player.isPlaying) {
-    icon.innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
-    elements.playBtn.setAttribute('aria-label', 'Pause');
-  } else {
-    icon.innerHTML = '<path d="M8 5v14l11-7z"/>';
-    elements.playBtn.setAttribute('aria-label', 'Play');
-  }
+  paintPlayIcon(elements.playBtn, player.isPlaying);
+}
+
+const REPEAT_PATH = 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z';
+/** The repeat button's icon and label for a mode (the bar's and the full player's). */
+export function repeatLook(mode: RepeatMode): { icon: string; label: string } {
+  const one = mode === 'one' ? '<text x="12" y="15.5" text-anchor="middle" font-size="9" font-weight="700" fill="currentColor">1</text>' : '';
+  return {
+    icon: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${REPEAT_PATH}"/>${one}</svg>`,
+    label: mode === 'all' ? t('player.repeatAll', 'Repeat all') : mode === 'one' ? t('player.repeatOne', 'Repeat one') : t('player.repeatOff', 'Repeat off'),
+  };
 }
 
 export function updatePlaybackModeUI(): void {
   const repeatBtn = elements.repeatBtn;
+  const look = repeatLook(state.repeatMode);
   repeatBtn.classList.toggle('active', state.repeatMode !== 'off');
-  if (state.repeatMode === 'all') {
-    repeatBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>';
-    repeatBtn.setAttribute('aria-label', 'Repeat all'); repeatBtn.setAttribute('title', 'Repeat all');
-  } else if (state.repeatMode === 'one') {
-    repeatBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/><text x="12" y="16" text-anchor="middle" font-size="9" font-weight="700" fill="currentColor">1</text></svg>';
-    repeatBtn.setAttribute('aria-label', 'Repeat one'); repeatBtn.setAttribute('title', 'Repeat one');
-  } else {
-    repeatBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z"/><path d="M8 8h8v8H8z"/></svg>';
-    repeatBtn.setAttribute('aria-label', 'Repeat off'); repeatBtn.setAttribute('title', 'Repeat off');
+  repeatBtn.innerHTML = look.icon;
+  repeatBtn.setAttribute('aria-label', look.label);
+  repeatBtn.title = look.label;
+  const shuffle = state.isShuffleEnabled ? t('player.shuffleOn', 'Shuffle on') : t('player.shuffleOff', 'Shuffle off');
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('#shuffle-btn, [data-shuffle]')) {
+    btn.classList.toggle('active', state.isShuffleEnabled);
+    btn.setAttribute('aria-pressed', String(state.isShuffleEnabled));
+    btn.setAttribute('aria-label', shuffle);
+    btn.title = shuffle;
   }
-  const shuffleBtn = elements.shuffleBtn;
-  shuffleBtn.classList.toggle('active', state.isShuffleEnabled);
-  shuffleBtn.setAttribute('aria-label', state.isShuffleEnabled ? 'Shuffle on' : 'Shuffle off');
-  shuffleBtn.setAttribute('title', state.isShuffleEnabled ? 'Shuffle on' : 'Shuffle off');
 }

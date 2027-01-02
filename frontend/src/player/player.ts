@@ -7,13 +7,18 @@
 // ({ type: 'library' }), Radio ({ type: 'radio', stationId }), an artist's songs
 // ({ type: 'artist', key, name }, artist-page.ts), one song played from the
 // search page ({ type: 'search', query }, search.ts: it repeats that song until
-// something else is chosen, player-queue.ts contextRepeat), or another user while listening along
+// something else is chosen, player-queue.ts contextRepeat), an album ({ type:
+// 'album', key, name }, albums.ts), or another user while listening along
 // ({ type: 'listen', leaderId, name }, no songs), plus its songs. It stays current while other pages
 // (and other playlists) are shown, and changes only when play is pressed on a
 // song somewhere else (playFrom).
 //
 // Tracks are queue entries ({ id, url, title, artist, thumbnail }) streamed
 // from /api/stream?q=<url>, or carry their own `src` (library files).
+//
+// What comes next is up-next.ts: songs the listener added by hand first (Play
+// next, Add to queue), then the context in the order it plays, shuffled or not.
+// The hand-added songs outlive a change of context and are gone on reload.
 //
 // API (everything the UI and listen-along use):
 //   player.playFrom(ctx, songs, index)   start playing a context's songs at index
@@ -26,6 +31,13 @@
 //   player.setEndHook(fn)                fn() -> true when it handled a song's end itself (the sleep timer's "end of song")
 //   player.finishTrack()                 the song came to its end: what the 'ended' event does (skip silence ends songs early through it)
 //   player.setStartAt(fn)                fn(track, position) -> where a song the listener starts begins (skip silence's lead-in)
+//   player.addNext(songs) / addLast(songs)  Play next / Add to queue -> undo(), or null while following someone
+//   player.upcoming()                    { manual, context, more }: what the queue shows
+//   player.moveManual(from, to) / moveManualEntry(uid, targetUid) / removeManual(uids) / clearManual() / removeUpcoming(index)
+//   player.playManual(uid) / playUpcoming(index)   picked in the queue
+//   player.setShuffle(on)                the order changes, the song on air goes on
+//   player.fromQueue                     a hand-added song is playing (its context is nobody's business)
+//   player.contextTrack                  the context's own song that plays or played last
 //   player.playIndex(i) / playTrack(track, { position, autoplay })
 //   player.play() / pause() / toggle() / next() / previous() / seek(seconds) / stop()
 //     (these are the listener's own actions: each one ends a driver; the
@@ -37,6 +49,7 @@
 //     'time'    ({ currentTime, duration })
 //     'context' (context | null)
 //     'queue'   (songs)
+//     'upnext'  (null)              what comes next changed (also with every new song)
 //     'seeked'  (currentTime)       any seek finished (also the driver's)
 //     'rate'    (playbackRate)      the playback speed changed (speed.ts)
 //     'start'   ({ track, position }) playTrack started a song (also the same one again: repeat)
@@ -50,7 +63,9 @@
 import { state, elements } from '../shared/state.ts';
 import { playAudioWithUnlock } from '../shared/audio.ts';
 import { showToast, t as tr } from '../shared/ui.ts';
-import { findTrackIndex, nextIndex, previousIndex, contextRepeat, RESTART_THRESHOLD } from './player-queue.ts';
+import { findTrackIndex, contextRepeat, RESTART_THRESHOLD } from './player-queue.ts';
+import * as upNext from './up-next.ts';
+import type { Step, Upcoming, UpNext } from './up-next.ts';
 import type { LibrarySong, LibraryUpdatedPayload, Track } from '../shared/types.ts';
 
 // The contexts playback can be started from (normalizeContext makes them).
@@ -58,9 +73,10 @@ export type PlaylistContext = { type: 'playlist'; playlistId: string; name: stri
 export type LibraryContext = { type: 'library'; name: string | null };
 export type RadioContext = { type: 'radio'; stationId: string | null; name: string | null };
 export type ArtistContext = { type: 'artist'; key: string; name: string | null };
+export type AlbumContext = { type: 'album'; key: string; name: string | null };
 export type SearchContext = { type: 'search'; query: string; name: string | null };
 export type ListenContext = { type: 'listen'; leaderId: string; name: string | null };
-export type PlayerContext = PlaylistContext | LibraryContext | RadioContext | ArtistContext | SearchContext | ListenContext;
+export type PlayerContext = PlaylistContext | LibraryContext | RadioContext | ArtistContext | AlbumContext | SearchContext | ListenContext;
 
 // What callers hand in (setContext, playFrom, replaceQueue): a context or
 // something like one; a playlist's comes without `type` (playback.ts viewedContext).
@@ -81,6 +97,7 @@ export interface PlayerEvents {
   time: { currentTime: number; duration: number };
   context: PlayerContext | null;
   queue: Track[];
+  upnext: null;
   seeked: number;
   rate: number;
   start: { track: Track; position: number };
@@ -111,7 +128,8 @@ type ReplacedChange = Extract<LibraryUpdatedPayload, { replaced: unknown }>['rep
 
 const handlers = new Map<PlayerEvent, Set<AnyPlayerHandler>>();
 let context: PlayerContext | null = null;
-let queue: Track[] = [];
+let queue: Track[] = []; // the context's songs in list order
+let up: UpNext<Track> = upNext.emptyUpNext();
 let track: Track | null = null;
 let driver: PlayerDriver | null = null;
 let refill: RefillFn | null = null;
@@ -146,6 +164,7 @@ function normalizeContext(ctx: PlayerContextInput | null | undefined): PlayerCon
   if (ctx.type === 'library') return { type: 'library', name: ctx.name || null };
   if (ctx.type === 'radio') return { type: 'radio', stationId: ctx.stationId || null, name: ctx.name || null };
   if (ctx.type === 'artist') return ctx.key ? { type: 'artist', key: ctx.key, name: ctx.name || null } : null;
+  if (ctx.type === 'album') return ctx.key ? { type: 'album', key: ctx.key, name: ctx.name || null } : null;
   if (ctx.type === 'search') return { type: 'search', query: typeof ctx.query === 'string' ? ctx.query : '', name: ctx.name || null };
   if (ctx.type === 'listen') return ctx.leaderId ? { type: 'listen', leaderId: ctx.leaderId, name: ctx.name || null } : null;
   if (!ctx.playlistId) return null;
@@ -157,7 +176,7 @@ function sameContext(a: PlayerContext | null, b: PlayerContext | null): boolean 
   if (!a || !b || a.type !== b.type) return false;
   if (a.type === 'listen') return a.leaderId === (b as typeof a).leaderId;
   if (a.type === 'radio') return a.stationId === (b as typeof a).stationId;
-  if (a.type === 'artist') return a.key === (b as typeof a).key;
+  if (a.type === 'artist' || a.type === 'album') return a.key === (b as typeof a).key;
   if (a.type === 'search') return a.query === (b as typeof a).query;
   return a.type === 'library' || a.playlistId === (b as typeof a).playlistId;
 }
@@ -166,9 +185,27 @@ function isPlaylistContext(playlistId: string): boolean {
   return !!context && context.type === 'playlist' && context.playlistId === playlistId;
 }
 
+// Radio is shuffled already and has its own next round; a song from the search
+// page is one song: nothing to shuffle.
+const shuffles = (): boolean => state.isShuffleEnabled && !(context && (context.type === 'radio' || context.type === 'search' || context.type === 'listen'));
+
+function setUp(next: UpNext<Track>): void {
+  up = next;
+  emit('upnext', null);
+}
+
+const blocked = (t: Track): boolean => !!skip && skip(t);
+
 function hasSource(): boolean {
   const a = audio();
   return !!a.getAttribute('src');
+}
+
+// The same songs with new details, wherever they wait.
+function patchSongs(fn: (t: Track) => Track): void {
+  const next = queue.map(fn);
+  if (next.some((t, i) => t !== queue[i])) { queue = next; emit('queue', queue); }
+  setUp(upNext.mapSongs(up, fn));
 }
 
 export const player = {
@@ -182,6 +219,8 @@ export const player = {
   get queue(): Track[] { return queue; },
   get track(): Track | null { return track; },
   get index(): number { return findTrackIndex(queue, track); },
+  get fromQueue(): boolean { return up.manualPlaying && !!track; },
+  get contextTrack(): Track | null { return up.contextOrder[up.contextIndex] || null; },
   get isPlaying(): boolean { return hasSource() && !audio().paused; },
   get currentTime(): number { return audio().currentTime || 0; },
   get duration(): number { return audio().duration || 0; },
@@ -196,8 +235,10 @@ export const player = {
     if (changed && !keepDriver) takeover();
     context = next;
     queue = Array.isArray(songs) ? songs.slice() : [];
+    up = upNext.startContext(up, queue, findTrackIndex(queue, track), shuffles());
     emit('context', context);
     emit('queue', queue);
+    emit('upnext', null);
   },
 
   renameContext(playlistId: string, name: string | null | undefined): void {
@@ -209,13 +250,17 @@ export const player = {
   updateQueue(playlistId: string, songs: Track[]): void {
     if (!isPlaylistContext(playlistId)) return;
     queue = Array.isArray(songs) ? songs.slice() : [];
+    up = upNext.reconcile(up, queue);
     emit('queue', queue);
+    emit('upnext', null);
   },
 
   replaceQueue(ctx: PlayerContextInput | null | undefined, songs: Track[]): void {
     if (!sameContext(context, normalizeContext(ctx))) return;
     queue = Array.isArray(songs) ? songs.slice() : [];
+    up = upNext.reconcile(up, queue);
     emit('queue', queue);
+    emit('upnext', null);
   },
 
   setRefill(fn: RefillFn | null | undefined): void { refill = fn || null; },
@@ -248,10 +293,58 @@ export const player = {
     this.playIndex(index, { manual: false });
   },
 
+  // The i-th song of the context's list: with shuffle on, a new order from it.
   playIndex(i: number, { manual = true }: { manual?: boolean } = {}): void {
     if (manual) takeover();
     const t = queue[i];
-    if (t) this.playTrack(t);
+    if (!t) return;
+    up = upNext.startContext(up, queue, i, shuffles());
+    this.playTrack(t);
+    emit('upnext', null);
+  },
+
+  // ---- What comes next
+
+  upcoming(limit?: number): Upcoming<Track> { return upNext.upcoming(up, limit); },
+
+  addNext(songs: readonly Track[]): (() => void) | null { return this.addManual(songs, 'next'); },
+  addLast(songs: readonly Track[]): (() => void) | null { return this.addManual(songs, 'last'); },
+  // Following someone there is no queue: they choose what plays.
+  addManual(songs: readonly Track[], where: 'next' | 'last'): (() => void) | null {
+    const list = songs.filter((t) => t && t.url);
+    if (driver || !list.length) return null;
+    const { state: next, uids } = where === 'next' ? upNext.playNext(up, list) : upNext.add(up, list);
+    setUp(next);
+    return () => setUp(upNext.remove(up, uids));
+  },
+  moveManual(from: number, to: number): void { setUp(upNext.move(up, from, to)); },
+  moveManualEntry(uid: number, targetUid: number): void { setUp(upNext.moveEntry(up, uid, targetUid)); },
+  removeManual(uids: readonly number[]): void { setUp(upNext.remove(up, uids)); },
+  clearManual(): void { setUp({ ...up, manual: [] }); },
+  removeUpcoming(index: number): void { setUp(upNext.removeUpcoming(up, index)); },
+  playManual(uid: number): void { takeover(); this.take(upNext.takeManual(up, uid)); },
+  playUpcoming(index: number): void { takeover(); this.take(upNext.jumpTo(up, index)); },
+
+  setShuffle(on: boolean): void {
+    if (on === up.shuffled || (on && !shuffles())) return;
+    setUp(upNext.setShuffle(up, queue, on));
+  },
+
+  /** The repeat mode (state.ts) changed: so did what follows the last song. */
+  repeatChanged(): void { emit('upnext', null); },
+
+  /** Go where a step of up-next.ts says. false: it had nowhere to go. */
+  take(step: Step<Track> | null): boolean {
+    if (!step) return false;
+    const fromQueue = up.manualPlaying;
+    up = step.state;
+    const same = track;
+    this.playTrack(step.song);
+    // The same song again, but now (or no longer) as a hand-added one: who shows
+    // or reports where it plays from has to hear of it.
+    if (fromQueue !== up.manualPlaying && same && track && same.id === track.id && same.url === track.url) emit('context', context);
+    emit('upnext', null);
+    return true;
   },
 
   // Load any track (it need not be in the queue) at `position`.
@@ -272,7 +365,7 @@ export const player = {
 
   play({ keepDriver = false }: { keepDriver?: boolean } = {}): void {
     if (!keepDriver) takeover();
-    if (!track) { if (queue.length) this.playIndex(0); return; }
+    if (!track) { if (queue.length) this.playIndex(0); else this.take(upNext.next(up)); return; }
     const a = audio();
     playAudioWithUnlock(a.getAttribute('src') ? a.src : streamUrl(track), a.currentTime, true);
   },
@@ -290,36 +383,22 @@ export const player = {
 
   next({ auto = false }: { auto?: boolean } = {}): void {
     if (!auto) takeover();
-    // Radio is shuffled already and has its own next round: no random jumps
-    // (they would repeat songs), and "repeat all" would replay the same order.
-    // A song from the search page is one song: nothing to shuffle.
-    const noShuffle = !!context && (context.type === 'radio' || context.type === 'search');
-    let i = nextIndex({
-      length: queue.length,
-      current: this.index,
-      repeat: contextRepeat(state.repeatMode, context),
-      shuffle: state.isShuffleEnabled && !noShuffle,
-      auto,
-      blocked: skip && ((at) => (skip as SkipFn)(queue[at])),
-    });
-    if (i < 0 && refill) {
-      const songs = refill(context, track);
-      if (songs && songs.length) {
-        queue = songs.slice();
-        emit('queue', queue);
-        i = skip ? queue.findIndex((t) => !(skip as SkipFn)(t)) : 0;
-      }
+    const options = { repeat: contextRepeat(state.repeatMode, context), auto, current: track, blocked };
+    if (this.take(upNext.next(up, options))) return;
+    const songs = refill ? refill(context, this.contextTrack) : null;
+    if (songs && songs.length) {
+      queue = songs.slice();
+      up = upNext.startContext(up, queue, -1, false);
+      emit('queue', queue);
+      if (this.take(upNext.next(up, options))) return;
     }
-    if (i < 0) { this.pause(); return; }
-    this.playIndex(i, { manual: false });
+    this.pause();
   },
 
   previous(): void {
     takeover();
     if (track && this.currentTime > RESTART_THRESHOLD) { this.seek(0); this.play(); return; }
-    const i = previousIndex({ length: queue.length, current: this.index, repeat: contextRepeat(state.repeatMode, context), blocked: skip && ((at) => (skip as SkipFn)(queue[at])) });
-    if (i < 0) { if (track) { this.seek(0); this.play(); } return; }
-    this.playIndex(i, { manual: false });
+    if (!this.take(upNext.previous(up, { repeat: contextRepeat(state.repeatMode, context), blocked })) && track) { this.seek(0); this.play(); }
   },
 
   seek(seconds: number, { keepDriver = false }: { keepDriver?: boolean } = {}): void {
@@ -340,9 +419,11 @@ export const player = {
     state.currentTrack = null;
     context = null;
     queue = [];
+    up = upNext.emptyUpNext();
     emit('track', null);
     emit('context', null);
     emit('queue', queue);
+    emit('upnext', null);
     emit('state', { playing: false });
   },
 
@@ -359,7 +440,7 @@ export const player = {
       title: t.libraryId ? song.title : (song.artist && song.artist !== 'Unknown' ? `${song.title} - ${song.artist}` : song.title),
       artist: t.libraryId ? (song.artist || '') : t.artist,
     });
-    if (queue.some(matches)) { queue = queue.map((t) => (matches(t) ? patch(t) : t)); emit('queue', queue); }
+    patchSongs((t) => (matches(t) ? patch(t) : t));
     if (!matches(track)) return;
     track = patch(track);
     state.currentTrack = track;
@@ -388,7 +469,7 @@ export const player = {
       if (song && t.libraryId) next.artist = song.artist || '';
       return next;
     };
-    if (queue.some(matches)) { queue = queue.map((t) => (matches(t) ? patch(t) : t)); emit('queue', queue); }
+    patchSongs((t) => (matches(t) ? patch(t) : t));
     if (!matches(track)) return;
     const a = audio();
     const wasPlaying = hasSource() && !a.paused;

@@ -9,12 +9,16 @@ import { byId, maybeById } from '../../shared/dom.ts';
 import { escapeHtml, navigateTo, t } from '../../shared/ui.ts';
 import { player } from '../../player/player.ts';
 import { artistPath } from '../../router.ts';
-import { closeDrawer } from '../playlists/sidebar.ts';
 import { filterArtists, shelfArtists, sortByName } from './artist-rules.ts';
+import { setArtistIndex } from './artist-credit.ts';
+import { createListTools } from '../../shared/list-tools.ts';
+import type { ListTools } from '../../shared/list-tools.ts';
+import { artistColour } from '../../shared/covers.ts';
+import { playlistInitials } from '../playlists/playlist-filter.ts';
+import type { Sort } from '../../shared/song-sort.ts';
 import type { Artist, ArtistListResponse } from '../../shared/types.ts';
 
 const REFRESH_MS = 1500;
-const NOTE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>';
 const PLAY_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
 
 // t() with {placeholders} filled in the fallback too (t returns it raw).
@@ -48,6 +52,11 @@ export async function ensureArtists(): Promise<Artist[]> {
   return store.list;
 }
 
+/** The list as loaded, or null before it is. */
+export const loadedArtists = (): Artist[] | null => (store.loaded ? store.list : null);
+const changeListeners = new Set<() => void>();
+export function onArtists(fn: () => void): void { changeListeners.add(fn); }
+
 /** The artist with this key, as last listed (name, count, cover), or null. */
 export function artistByKey(key: string): Artist | null {
   return store.byKey.get(key) || null;
@@ -74,39 +83,48 @@ async function loadArtists(): Promise<void> {
       store.loaded = true;
       store.failed = false;
       store.stale = false;
+      setArtistIndex(store.list);
     } catch {
       store.failed = true;
     } finally {
       store.loading = null;
     }
     render();
+    for (const fn of changeListeners) fn();
   })();
   return store.loading;
 }
 
+/** An artist's round cover: the newest song's picture, else their initials on their colour (the same as their songs'). */
+export function artistCoverHtml(a: { name: string; cover_youtube_id?: string | null }, cls = ''): string {
+  const url = coverUrl(a.cover_youtube_id);
+  const colour = artistColour(a.name);
+  return `<span class="app-thumb artist-cover${colour ? ` cover-${colour}` : ''}${cls ? ` ${cls}` : ''}" aria-hidden="true">${escapeHtml(playlistInitials(a.name))}`
+    + `${url ? `<img src="${escapeHtml(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>`;
+}
+
 const isActive = (view: HTMLElement | null | undefined): boolean => !!view && view.classList.contains('active');
 
-// Fetch when something that shows artists is on screen and the list is old.
-function loadIfShown(): void {
-  if (!store.stale && !store.failed) return;
-  if (isActive(elements.landingView) || pageOpen) loadArtists();
+// Fetch when the list is old. Every song row links its artists, so this is not
+// only for the pages that list them.
+function loadIfStale(): void {
+  if (store.stale || (store.failed && (isActive(elements.landingView) || pageOpen))) loadArtists();
 }
 
 // ---------------------------------------------------------------- the cards
 
 const currentKey = (): string | null => (player.track && player.context && player.context.type === 'artist' ? player.context.key : null);
 
-function cardHtml(a: Artist): string {
+/** An artist's card: the grid, the shelf, Jump back in. */
+export function artistCardHtml(a: Artist): string {
   const name = escapeHtml(a.name);
   const count = songCountText(a.count);
   const playing = a.key === currentKey();
-  const cover = coverUrl(a.cover_youtube_id);
-  const art = cover ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : NOTE_ICON;
   const playLabel = escapeHtml(tf('artists.play', 'Play {name}', { name: a.name }));
   const linkLabel = escapeHtml(`${a.name}, ${count}${playing ? `, ${t('radio.nowPlaying', 'playing')}` : ''}`);
-  return `<li class="artist-card${playing ? ' is-current' : ''}" data-artist-key="${escapeHtml(a.key)}">`
-    + `<div class="artist-card-media"><span class="app-thumb artist-card-art">${art}</span>`
-    + `<button type="button" class="btn btn-icon artist-card-play" aria-label="${playLabel}" title="${playLabel}">${PLAY_ICON}</button></div>`
+  return `<li class="artist-card${playing ? ' is-current' : ''}" data-card="artist:${escapeHtml(a.key)}" data-artist-key="${escapeHtml(a.key)}">`
+    + `<div class="artist-card-media">${artistCoverHtml(a, 'artist-card-art')}`
+    + `<button type="button" class="btn-play card-play artist-card-play" aria-label="${playLabel}" title="${playLabel}">${PLAY_ICON}</button></div>`
     + `<a class="artist-card-link" href="${escapeHtml(artistPath(a.key))}" aria-label="${linkLabel}"${playing ? ' aria-current="true"' : ''}><span class="artist-card-name" title="${name}">${name}</span></a>`
     + `<span class="artist-card-meta">${escapeHtml(count)}</span></li>`;
 }
@@ -125,32 +143,21 @@ function renderShelf(): void {
   const shown = shelfArtists(store.list);
   section.hidden = !shown.length;
   if (!shown.length) return;
-  setHtml(byId('artists-shelf'), shown.map(cardHtml).join(''));
+  setHtml(byId('artists-section-list'), shown.map(artistCardHtml).join(''));
   const all = byId('artists-show-all');
   all.hidden = store.list.length <= shown.length;
-  updateShelfNav();
-}
-
-// The arrows: only with a mouse and only while the row does not fit.
-function updateShelfNav(): void {
-  const shelf = maybeById('artists-shelf');
-  const prev = maybeById<HTMLButtonElement>('artists-shelf-prev');
-  const next = byId<HTMLButtonElement>('artists-shelf-next');
-  if (!shelf || !prev) return;
-  const overflow = shelf.scrollWidth - shelf.clientWidth > 1;
-  prev.hidden = !overflow;
-  next.hidden = !overflow;
-  prev.disabled = shelf.scrollLeft <= 1;
-  next.disabled = shelf.scrollLeft >= shelf.scrollWidth - shelf.clientWidth - 1;
-}
-
-function scrollShelf(direction: number): void {
-  const shelf = byId('artists-shelf');
-  const rtl = getComputedStyle(shelf).direction === 'rtl' ? -1 : 1;
-  shelf.scrollBy({ left: direction * rtl * Math.max(shelf.clientWidth * 0.8, 160), behavior: 'smooth' });
 }
 
 // ----------------------------------------------------------- /artists page
+
+let tools: ListTools | null = null;
+let sort: Sort = { key: 'name', dir: 'asc' };
+function sorted(list: Artist[]): Artist[] {
+  const byName = sortByName(list);
+  if (sort.key === 'count') byName.sort((a, b) => (sort.dir === 'desc' ? b.count - a.count : a.count - b.count));
+  else if (sort.dir === 'desc') byName.reverse();
+  return byName;
+}
 
 function renderPage(): void {
   if (!pageOpen) return;
@@ -165,14 +172,14 @@ function renderPage(): void {
     }
     return;
   }
-  const query = byId<HTMLInputElement>('artists-search').value;
-  const shown = filterArtists(sortByName(store.list), query);
+  const query = tools ? tools.query : '';
+  const shown = filterArtists(sorted(store.list), query);
   const total = store.list.length;
   count.textContent = query.trim()
     ? tf('artists.matchCount', '{shown} of {total}', { shown: shown.length.toLocaleString(language()), total: total.toLocaleString(language()) })
     : total === 1 ? t('artists.oneArtist', '1 artist') : tf('artists.artistCount', '{count} artists', { count: total.toLocaleString(language()) });
   if (shown.length) {
-    setHtml(grid, shown.map(cardHtml).join(''));
+    setHtml(grid, shown.map(artistCardHtml).join(''));
   } else if (total) {
     setHtml(grid, `<li class="app-empty artists-empty"><p class="mb-3">${escapeHtml(t('artists.noMatch', 'No artist matches your search'))}</p><button type="button" class="btn btn-sm artists-clear">${escapeHtml(t('sidebar.clearSearch', 'Clear search'))}</button></li>`);
   } else {
@@ -191,7 +198,7 @@ export function openArtistsPage(): void {
   pageOpen = true;
   document.title = `${t('artists.title', 'Artists')} · listen-along`;
   if (!wasOpen) {
-    byId<HTMLInputElement>('artists-search').value = '';
+    tools?.clear();
     delete byId('artists-grid').dataset.html;
   }
   renderPage();
@@ -209,7 +216,7 @@ export function closeArtistsPage(): void {
 export function handleArtistsLibraryUpdated(): void {
   store.stale = true;
   clearTimeout(refreshTimer ?? undefined);
-  refreshTimer = setTimeout(loadIfShown, REFRESH_MS);
+  refreshTimer = setTimeout(loadIfStale, REFRESH_MS);
 }
 
 // ---------------------------------------------------------------------- setup
@@ -225,7 +232,6 @@ function onCardClick(e: MouseEvent): void {
   if (link && card) {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
-    closeDrawer();
     navigateTo(artistPath(card.dataset.artistKey as string));
     return;
   }
@@ -233,40 +239,35 @@ function onCardClick(e: MouseEvent): void {
   if (card && !target.closest('button, a[href]')) navigateTo(artistPath(card.dataset.artistKey as string));
 }
 
+/** Clicks on artist cards in a list. */
+export function bindArtistCards(list: HTMLElement): void { list.addEventListener('click', onCardClick); }
+
 /** play(key): start an artist from the top (artist-page.ts playArtistFromTop). */
 export function setupArtists({ play }: { play: (key: string) => void }): void {
   playArtist = play;
-  for (const list of [byId('artists-shelf'), byId('artists-grid')]) list.addEventListener('click', onCardClick);
+  for (const list of [byId('artists-section-list'), byId('artists-grid')]) bindArtistCards(list);
   byId('artists-grid').addEventListener('click', (e) => {
     if ((e.target as HTMLElement).closest('.artists-retry')) loadArtists();
-    if ((e.target as HTMLElement).closest('.artists-clear')) { const s = byId<HTMLInputElement>('artists-search'); s.value = ''; renderPage(); s.focus(); }
+    if ((e.target as HTMLElement).closest('.artists-clear')) { tools?.clear(); renderPage(); }
   });
-  byId('artists-show-all').addEventListener('click', (e) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    navigateTo('/artists');
+  tools = createListTools(byId('artists-tools'), {
+    inputId: 'artists-search',
+    placeholder: () => t('artists.search', 'Search artists'),
+    onSearch: renderPage,
+    toList: () => byId('artists-grid').querySelector<HTMLElement>('.artist-card-link')?.focus(),
+    getSort: () => sort,
+    onSort: (next) => { sort = next; renderPage(); },
+    sorts: [{ key: 'name', label: () => t('sort.name', 'Name') }, { key: 'count', label: () => t('sort.count', 'Most songs') }],
   });
-  byId('artists-back').addEventListener('click', () => navigateTo('/'));
-  const search = byId<HTMLInputElement>('artists-search');
-  search.addEventListener('input', renderPage);
-  search.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && search.value) { e.preventDefault(); search.value = ''; renderPage(); }
-  });
-
-  const shelf = byId('artists-shelf');
-  shelf.addEventListener('scroll', updateShelfNav, { passive: true });
-  if (window.ResizeObserver) new ResizeObserver(updateShelfNav).observe(shelf);
-  byId('artists-shelf-prev').addEventListener('click', () => scrollShelf(-1));
-  byId('artists-shelf-next').addEventListener('click', () => scrollShelf(1));
 
   // The card of the artist playing is tinted, here as on any row.
   player.on('context', render);
   player.on('track', render);
-  document.addEventListener('app:viewchange', loadIfShown);
+  document.addEventListener('app:viewchange', loadIfStale);
   window.addEventListener('languageChanged', () => {
-    for (const el of [byId('artists-shelf'), byId('artists-grid')]) delete el.dataset.html;
+    for (const el of [byId('artists-section-list'), byId('artists-grid')]) delete el.dataset.html;
     render();
     if (pageOpen) document.title = `${t('artists.title', 'Artists')} · listen-along`;
   });
-  loadIfShown();
+  loadIfStale();
 }

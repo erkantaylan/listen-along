@@ -49,6 +49,15 @@ describe('frontend router: parseRoute', () => {
     assert.equal(libraryPath(null, { tab: 'broken', page: 1 }), '/library?tab=broken&page=2');
   });
 
+  it('knows the Albums tab and one album on it', () => {
+    assert.deepEqual(parseRoute('/library', '?tab=albums').library, { ...LIBRARY_DEFAULTS, tab: 'albums' });
+    const key = 'gülümse & co|sezen aksu';
+    const url = new URL(libraryPath(null, { tab: 'albums', album: key }), 'http://x');
+    assert.deepEqual(parseRoute(url.pathname, url.search).library, { ...LIBRARY_DEFAULTS, tab: 'albums', album: key });
+    assert.equal(libraryPath(null, { tab: 'library', album: key }), '/library', 'an album belongs to its tab');
+    assert.equal(parseRoute('/library', '?album=x').library?.album, undefined);
+  });
+
   it('reads library params, ignoring invalid values', () => {
     assert.deepEqual(parseRoute('/library', '?q=%20daft%20punk%20&sort=artist&page=3&tab=requests&status=fulfilled').library,
       { tab: 'requests', query: 'daft punk', sort: 'artist', page: 2, requestStatus: 'fulfilled' });
