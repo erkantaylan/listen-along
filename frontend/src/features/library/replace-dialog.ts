@@ -8,7 +8,8 @@
 //   title, artist, album   "Save"               saved now; the audio is untouched
 //   nothing                disabled
 // The server enforces every rule again (backend/src/core/jobs/jobRoutes.ts, core/library/libraryRoutes.ts).
-import { showToast, trapFocus, formatDuration, t } from '../../shared/ui.ts';
+import { reportLines } from './song-reports.ts';
+import { showToast, trapFocus, formatDuration, t, tf } from '../../shared/ui.ts';
 import { jobStatusText, onJobChange, handleJobUpdate } from './jobs.ts';
 import type { WorkerCounts } from './jobs.ts';
 import type {
@@ -104,7 +105,7 @@ export async function openReplaceDialog({ songId, returnFocus = null }: { songId
     song = data.song;
     if (jobRes && jobRes.ok) jobInfo = await jobRes.json() as ReplaceJobState;
   } catch (err) {
-    showToast(`Could not open the song: ${(err as Error).message}`, 'error');
+    showToast(tf('replace.openFailed', 'Could not open the song: {error}', { error: (err as Error).message }), 'error');
     return;
   }
   renderDialog(song, jobInfo, back);
@@ -132,35 +133,35 @@ function renderDialog(initial: LibrarySong, jobInfo: ReplaceJobInfo, back: HTMLE
   dialog.innerHTML = `<form class="card app-modal-card replace-form" novalidate>
     <div class="card-header d-flex flex-row align-items-center justify-content-between gap-2">
       <h2 id="replace-title" class="h6 mb-0 text-truncate">${escapeHtml(t('songMenu.replaceWith', 'Replace with…'))}</h2>
-      <button class="btn-text theme-secondary btn-icon btn-sm replace-close" type="button" aria-label="Close">${CLOSE_ICON}</button>
+      <button class="btn-text theme-secondary btn-icon btn-sm replace-close" type="button" aria-label="${escapeHtml(t('common.close', 'Close'))}">${CLOSE_ICON}</button>
     </div>
     <div class="card-body vstack gap-4">
-      <p class="fs-sm fg-3 mb-0"><span class="fg-2 replace-song-name"></span>${initial.duration_sec ? ` · ${escapeHtml(formatDuration(initial.duration_sec))}` : ''}. Changes apply for everyone and are logged; a replaced file cannot be brought back.</p>
-      ${reports.length ? `<div class="alert theme-warning fs-sm mb-0 replace-reports"><div class="min-w-0 flex-grow-1"><div class="fw-medium">Marked as broken</div><ul class="list-unstyled mb-0 mt-1">${reports.map((r) => `<li>${escapeHtml(r.reason || 'No reason given')} <span class="fs-xs">(${escapeHtml(r.mine ? 'you' : r.reported_by)})</span></li>`).join('')}</ul></div></div>` : ''}
+      <p class="fs-sm fg-3 mb-0"><span class="fg-2 replace-song-name"></span>${initial.duration_sec ? ` · ${escapeHtml(formatDuration(initial.duration_sec))}` : ''}. ${escapeHtml(t('replace.explain', 'Changes apply for everyone and are logged; a replaced file cannot be brought back.'))}</p>
+      ${reports.length ? `<div class="alert theme-warning fs-sm mb-0 replace-reports"><div class="min-w-0 flex-grow-1"><div class="fw-medium">${escapeHtml(t('replace.markedBroken', 'Marked as broken'))}</div><ul class="list-unstyled mb-0 mt-1">${reportLines(reports).map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul></div></div>` : ''}
       <div class="alert fs-sm mb-0 replace-job" role="status" aria-live="polite" hidden></div>
-      <div><label class="form-label" for="replace-song-title">Title</label>
+      <div><label class="form-label" for="replace-song-title">${escapeHtml(t('replace.fieldTitle', 'Title'))}</label>
         <input class="form-control" id="replace-song-title" maxlength="300" required autocomplete="off"></div>
-      <div><label class="form-label" for="replace-artist">Artist</label>
+      <div><label class="form-label" for="replace-artist">${escapeHtml(t('replace.fieldArtist', 'Artist'))}</label>
         <input class="form-control" id="replace-artist" maxlength="300" required autocomplete="off"></div>
-      <div><label class="form-label" for="replace-album">Album <span class="fg-3">(optional)</span></label>
+      <div><label class="form-label" for="replace-album">${escapeHtml(t('replace.fieldAlbum', 'Album'))} <span class="fg-3">${escapeHtml(t('common.optional', '(optional)'))}</span></label>
         <input class="form-control" id="replace-album" maxlength="300" autocomplete="off"></div>
       <div>
-        <label class="form-label" for="replace-source">YouTube or source link</label>
+        <label class="form-label" for="replace-source">${escapeHtml(t('replace.fieldLink', 'YouTube or source link'))}</label>
         <div class="input-group">
           <input class="form-control" id="replace-source" type="url" maxlength="2048" autocomplete="off" placeholder="https://www.youtube.com/watch?v=…" aria-describedby="replace-link-note">
-          <a class="btn btn-icon replace-open" target="_blank" rel="noopener noreferrer" aria-label="Open the current link in a new tab" title="Open the current link in a new tab" hidden>${OPEN_ICON}</a>
+          <a class="btn btn-icon replace-open" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(t('replace.openLink', 'Open the current link in a new tab'))}" title="${escapeHtml(t('replace.openLink', 'Open the current link in a new tab'))}" hidden>${OPEN_ICON}</a>
         </div>
         <div class="fs-sm mt-1 fg-3 replace-link-note" id="replace-link-note" aria-live="polite"></div>
         <div class="alert theme-warning fs-sm mb-0 mt-2 replace-link-warning" role="alert" hidden></div>
       </div>
-      <div><label class="form-label" for="replace-file">Audio file <span class="fg-3">(optional, .m4a AAC or .opus)</span></label>
+      <div><label class="form-label" for="replace-file">${escapeHtml(t('replace.fieldFile', 'Audio file'))} <span class="fg-3">${escapeHtml(t('replace.fileKinds', '(optional, .m4a AAC or .opus)'))}</span></label>
         <input class="form-control" type="file" id="replace-file" accept=".m4a,.opus,audio/mp4,audio/ogg">
-        <div class="fs-xs fg-3 mt-1">A file is used at once, instead of downloading the link; the link then only says where it came from.</div></div>
+        <div class="fs-xs fg-3 mt-1">${escapeHtml(t('replace.fileHint', 'A file is used at once, instead of downloading the link; the link then only says where it came from.'))}</div></div>
       <div class="alert theme-danger fs-sm mb-0 replace-error" role="alert" hidden></div>
     </div>
     <div class="card-footer d-flex justify-content-end gap-2">
-      <button class="btn replace-cancel" type="button">Cancel</button>
-      <button class="btn-solid theme-primary replace-submit" type="submit" disabled>Save</button>
+      <button class="btn replace-cancel" type="button">${escapeHtml(t('landing.cancel', 'Cancel'))}</button>
+      <button class="btn-solid theme-primary replace-submit" type="submit" disabled>${escapeHtml(t('common.save', 'Save'))}</button>
     </div>
   </form>`;
   document.body.appendChild(dialog);
@@ -173,7 +174,7 @@ function renderDialog(initial: LibrarySong, jobInfo: ReplaceJobInfo, back: HTMLE
   const showError = (msg: string) => { err.textContent = msg; err.hidden = !msg; };
 
   function fill() {
-    $('.replace-song-name').textContent = `${song.title}${song.artist ? ` — ${song.artist}` : ''}`;
+    $('.replace-song-name').textContent = `${song.title}${song.artist ? ` · ${song.artist}` : ''}`;
     fields.title.value = song.title || '';
     fields.artist.value = song.artist || '';
     fields.album.value = song.album || '';
@@ -220,7 +221,7 @@ function renderDialog(initial: LibrarySong, jobInfo: ReplaceJobInfo, back: HTMLE
   function refresh() {
     const v = values();
     const m = mode(v);
-    submit.textContent = busy ? busy : { file: 'Replace', link: 'Replace from link', details: 'Save', none: 'Save' }[m];
+    submit.textContent = busy ? busy : { file: t('replace.replace', 'Replace'), link: t('replace.fromLink', 'Replace from link'), details: t('common.save', 'Save'), none: t('common.save', 'Save') }[m];
     const missing = !v.title || !v.artist;
     const blocked = m === 'none' || missing
       || (m === 'link' && (hasActiveJob() || someoneElseActive || !!linkProblem(v)))
@@ -240,29 +241,29 @@ function renderDialog(initial: LibrarySong, jobInfo: ReplaceJobInfo, back: HTMLE
     let tone = 'fg-3';
     let warn = '';
     if (m === 'file') {
-      text = v.link ? 'The file is used; this link only says where it came from.' : '';
+      text = v.link ? t('replace.fileWins', 'The file is used; this link only says where it came from.') : '';
     } else if (sameVideoTyped(v)) {
-      text = 'That is the video this song already uses, so there is nothing to replace.';
+      text = t('replace.sameVideo', 'That is the video this song already uses, so there is nothing to replace.');
     } else if (m === 'link') {
       const problem = linkProblem(v);
       if (problem) {
         text = problem;
         tone = 'replace-note-danger';
       } else if (lookup.link === v.link && lookup.state === 'pending') {
-        text = 'Looking up the video…';
+        text = t('replace.lookingUp', 'Looking up the video…');
       } else if (lookup.link === v.link && lookup.state === 'done') {
         const d = lookup.data;
         if (d.resolved) {
-          const bits = [d.title ? `“${d.title}”` : null, d.channel, d.duration_sec ? formatDuration(d.duration_sec) : 'length unknown'].filter(Boolean);
-          text = `${bits.join(' · ')}. The song keeps its title, artist and album above.`;
+          const bits = [d.title ? `“${d.title}”` : null, d.channel, d.duration_sec ? formatDuration(d.duration_sec) : t('replace.lengthUnknown', 'length unknown')].filter(Boolean);
+          text = `${bits.join(' · ')}. ${t('replace.keeps', 'The song keeps its title, artist and album above.')}`;
           if (d.duration_differs) {
-            warn = `This video is ${formatDuration(d.duration_sec)}, the song is ${formatDuration(d.current_duration_sec)}. That changes the song for everyone, and it cannot be undone.`;
+            warn = tf('replace.differs', 'This video is {video}, the song is {song}. That changes the song for everyone, and it cannot be undone.', { video: formatDuration(d.duration_sec), song: formatDuration(d.current_duration_sec) });
           }
         } else {
-          text = 'Could not look up this video. You can still replace from it; if the downloader cannot get it, nothing changes.';
+          text = t('replace.lookupFailed', 'Could not look up this video. You can still replace from it; if the downloader cannot get it, nothing changes.');
         }
       } else if (hasActiveJob() || someoneElseActive) {
-        text = 'A replacement is already in progress for this song.';
+        text = t('replace.inProgress', 'A replacement is already in progress for this song.');
       }
     }
     note.textContent = text;
@@ -283,15 +284,15 @@ function renderDialog(initial: LibrarySong, jobInfo: ReplaceJobInfo, back: HTMLE
       box.hidden = !someoneElseActive;
       if (someoneElseActive) {
         box.className = 'alert theme-secondary fs-sm mb-0 replace-job';
-        box.textContent = 'Someone is already replacing this song from a link.';
+        box.textContent = t('replace.someoneElse', 'Someone is already replacing this song from a link.');
       }
       return;
     }
     const pct = percentOf(job);
-    const hint = job.status === 'queued' ? '. You can still upload a file instead.' : '';
+    const hint = job.status === 'queued' ? `. ${t('replace.canUpload', 'You can still upload a file instead.')}` : '';
     const statusHtml = `<div class="replace-job-status">${escapeHtml(jobStatusText(job, workers || undefined))}${escapeHtml(hint)}</div>`;
-    const barHtml = pct === null ? '' : `<div class="progress mt-2" role="progressbar" aria-label="Upload progress" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:${pct}%"></div></div>`;
-    const cancelHtml = job.status === 'queued' ? '<button class="btn btn-sm mt-2 replace-job-cancel" type="button">Stop waiting</button>' : '';
+    const barHtml = pct === null ? '' : `<div class="progress mt-2" role="progressbar" aria-label="${escapeHtml(t('replace.progress', 'Upload progress'))}" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:${pct}%"></div></div>`;
+    const cancelHtml = job.status === 'queued' ? `<button class="btn btn-sm mt-2 replace-job-cancel" type="button">${escapeHtml(t('replace.stopWaiting', 'Stop waiting'))}</button>` : '';
     const html = `<div class="min-w-0 flex-grow-1">${statusHtml}${barHtml}${cancelHtml}</div>`;
     // Progress comes about once a second: keep the Cancel button (and focus) when nothing else changed.
     if (box.dataset.html !== html) {
@@ -319,10 +320,10 @@ function renderDialog(initial: LibrarySong, jobInfo: ReplaceJobInfo, back: HTMLE
         const data = await res.json().catch(() => ({})) as ReplacePreviewResponse & Partial<ApiError>;
         if (seq !== lookupSeq) return;
         if (res.ok) {
-          if (data.problem && data.problem.code === 'BAD_INPUT') data.problem.message = 'Only a YouTube video can be downloaded. To keep this link as a label, choose a file.';
+          if (data.problem && data.problem.code === 'BAD_INPUT') data.problem.message = t('replace.onlyYoutube', 'Only a YouTube video can be downloaded. To keep this link as a label, choose a file.');
           lookup = { state: 'done', link: v.link, data };
         }
-        else if (res.status === 404) lookup = { state: 'bad', link: v.link, data: null, message: data.error || 'This song is no longer in the library.' };
+        else if (res.status === 404) lookup = { state: 'bad', link: v.link, data: null, message: data.error || t('replace.songGone', 'This song is no longer in the library.') };
         else lookup = { state: 'done', link: v.link, data: { resolved: false, problem: null } };
       } catch {
         if (seq !== lookupSeq) return;
@@ -357,7 +358,7 @@ function renderDialog(initial: LibrarySong, jobInfo: ReplaceJobInfo, back: HTMLE
       if (updated.status === 'done') {
         job = null;
         someoneElseActive = false;
-        finishedNote = 'Replaced. Every playlist with this song now plays the new audio.';
+        finishedNote = t('replace.finished', 'Replaced. Every playlist with this song now plays the new audio.');
         delete $('.replace-job').dataset.html;
         reloadSong();
       } else {
@@ -415,7 +416,7 @@ function renderDialog(initial: LibrarySong, jobInfo: ReplaceJobInfo, back: HTMLE
     const data = await res.json().catch(() => ({})) as LibrarySongResponse & Partial<ApiError>;
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     close();
-    showToast(`Saved “${data.song.title}”`, 'success');
+    showToast(tf('replace.saved', 'Saved “{title}”', { title: data.song.title }), 'success');
   }
 
   async function replaceFromLink(v: Values) {
@@ -438,8 +439,8 @@ function renderDialog(initial: LibrarySong, jobInfo: ReplaceJobInfo, back: HTMLE
   }
 
   async function uploadFile(v: Values & { file: File }) {
-    if (!/\.(m4a|opus)$/i.test(v.file.name)) throw new Error('Only .m4a (AAC) and .opus (Opus) files are accepted.');
-    if (v.link && !/^https?:\/\//i.test(v.link)) throw new Error('The source link must start with http:// or https://');
+    if (!/\.(m4a|opus)$/i.test(v.file.name)) throw new Error(t('replace.badFile', 'Only .m4a (AAC) and .opus (Opus) files are accepted.'));
+    if (v.link && !/^https?:\/\//i.test(v.link)) throw new Error(t('replace.badLink', 'The source link must start with http:// or https://'));
     const fd = new FormData();
     fd.append('file', v.file, v.file.name);
     fd.append('title', v.title);
@@ -454,11 +455,11 @@ function renderDialog(initial: LibrarySong, jobInfo: ReplaceJobInfo, back: HTMLE
     // The song when ok; an ApiError when not, with the other song on a duplicate.
     const data = await res.json().catch(() => ({})) as LibrarySongResponse & Partial<ApiError>;
     if (!res.ok) {
-      const other = data.song && data.song.id !== song.id ? ` (“${data.song.title}”${data.song.artist ? ` by ${data.song.artist}` : ''})` : '';
+      const other = data.song && data.song.id !== song.id ? ` (“${data.song.title}”${data.song.artist ? ` · ${data.song.artist}` : ''})` : '';
       throw new Error((data.error || `HTTP ${res.status}`) + other);
     }
     close();
-    showToast(`Replaced the audio of “${data.song.title}”`, 'success');
+    showToast(tf('jobs.toastReplaced', 'Replaced the audio of “{title}”', { title: data.song.title }), 'success');
   }
 
   $<HTMLFormElement>('form').addEventListener('submit', async (e) => {
@@ -467,14 +468,15 @@ function renderDialog(initial: LibrarySong, jobInfo: ReplaceJobInfo, back: HTMLE
     const m = mode(v);
     showError('');
     if (submit.disabled || m === 'none') return;
-    busy = { file: 'Uploading…', link: 'Queuing…', details: 'Saving…' }[m];
+    busy = { file: t('replace.uploading', 'Uploading…'), link: t('replace.queuing', 'Queuing…'), details: t('replace.saving', 'Saving…') }[m];
     refresh();
     try {
       if (m === 'file') await uploadFile(v as Values & { file: File }); // mode 'file': a file is chosen
       else if (m === 'link') await replaceFromLink(v);
       else await saveDetails(v);
     } catch (ex) {
-      showError(`Could not ${m === 'details' ? 'save' : 'replace'}: ${(ex as Error).message}`);
+      const error = (ex as Error).message;
+      showError(m === 'details' ? tf('replace.saveFailed', 'Could not save: {error}', { error }) : tf('replace.replaceFailed', 'Could not replace: {error}', { error }));
     }
     busy = false;
     if (closeOpen === close) refresh();

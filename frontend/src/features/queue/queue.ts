@@ -1,7 +1,7 @@
 // The playlist page: its song table (search, sort, play), edit mode's moves and
 // removals, and saving its files.
 import { state, elements, socket } from '../../shared/state.ts';
-import { showToast, escapeHtml, getInitials, formatDuration, t } from '../../shared/ui.ts';
+import { showToast, escapeHtml, getInitials, formatDuration, t, tf } from '../../shared/ui.ts';
 import { playViewedFromTop, viewedContext } from '../../player/playback.ts';
 import { refreshLibraryAddButtons } from '../library/library.ts';
 import { player } from '../../player/player.ts';
@@ -130,7 +130,7 @@ function showDownloadProgress(done: number, total: number, title: string) {
   const el = elements.playlistDownloadProgress;
   if (!el) return;
   el.hidden = false;
-  if (elements.pdlLabel) elements.pdlLabel.textContent = `Downloading ${done}/${total}: ${title || ''}`.trim();
+  if (elements.pdlLabel) elements.pdlLabel.textContent = tf('saveFiles.progress', 'Downloading {done}/{total}: {title}', { done, total, title: title || '' }).trim();
   if (elements.pdlBarFill) elements.pdlBarFill.style.width = `${Math.round((done / total) * 100)}%`;
 }
 
@@ -208,9 +208,9 @@ export async function downloadPlaylist() {
   playlistDownloadController = null;
   setTimeout(hideDownloadProgress, 1200);
 
-  if (wasCancelled) showToast(`Download cancelled — ${ok} saved`, 'info');
-  else if (failed) showToast(`Downloaded ${ok} song${ok !== 1 ? 's' : ''}, ${failed} failed`, failed > ok ? 'error' : 'info');
-  else showToast(`Downloaded ${ok} song${ok !== 1 ? 's' : ''} to your device`, 'success');
+  if (wasCancelled) showToast(tf('saveFiles.cancelled', 'Download stopped. Songs saved: {count}', { count: ok }), 'info');
+  else if (failed) showToast(tf('saveFiles.some', 'Songs saved: {count}, failed: {failed}', { count: ok, failed }), failed > ok ? 'error' : 'info');
+  else showToast(tf('saveFiles.done', 'Songs saved to your device: {count}', { count: ok }), 'success');
 }
 
 // Move a song (edit mode): applied locally at once, the server's queue:update
@@ -434,7 +434,7 @@ function getQueueListenersHtml(songTitle: string) {
   const visible = listeners.slice(0, maxVisible);
   const overflow = listeners.length - maxVisible;
   const avatars = visible.map(user => { const avatar = user.emoji || getInitials(user.username); return `<div class="queue-listener-avatar${user.emoji ? ' emoji' : ''}" title="${escapeHtml(user.username)}">${escapeHtml(avatar)}</div>`; }).join('');
-  const overflowBadge = overflow > 0 ? `<div class="queue-listener-avatar overflow" title="${overflow} more">+${overflow}</div>` : '';
+  const overflowBadge = overflow > 0 ? `<div class="queue-listener-avatar overflow" title="${escapeHtml(tf('queue.moreListeners', '{count} more', { count: overflow }))}">+${overflow}</div>` : '';
   return `<div class="queue-item-listeners">${avatars}${overflowBadge}</div>`;
 }
 

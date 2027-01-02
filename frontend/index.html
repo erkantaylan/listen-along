@@ -31,7 +31,7 @@
         <div class="card-body text-center">
           <img class="app-logo d-block mx-auto mb-4" src="/icon-192.png" alt="">
           <h1 class="h4 mb-2">listen-along</h1>
-          <p class="fg-3 mb-6 login-subtitle">Sign in to listen with friends</p>
+          <p class="fg-3 mb-6 login-subtitle" data-i18n="login.subtitle">Sign in to listen with friends</p>
           <p id="login-error" class="alert theme-danger mb-4 text-start login-error" role="alert" hidden></p>
           <div class="vstack gap-3 login-buttons">
             <!-- The one sign-in: the central login (OIDC), or on a development server the dev sign-in (auth.js, /api/auth/providers). -->
@@ -48,21 +48,21 @@
           <svg class="pending-icon d-block mx-auto mb-4" viewBox="0 0 24 24" fill="currentColor" width="56" height="56" aria-hidden="true">
             <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67V7z"/>
           </svg>
-          <h2 class="h5 pending-title">Waiting for approval</h2>
-          <p class="fg-3 pending-message">Your account is pending approval by an administrator. You'll be able to use listen-along once approved.</p>
+          <h2 class="h5 pending-title" data-i18n="pending.title">Waiting for approval</h2>
+          <p class="fg-3 pending-message" data-i18n="pending.message">Your account is waiting for an administrator to approve it. You can use listen-along once it is approved.</p>
           <div id="pending-user-info" class="pending-user-info"></div>
           <div class="d-flex flex-wrap justify-content-center gap-2 mt-4">
             <button id="pending-chat-btn" class="btn-solid theme-primary pending-chat-btn" type="button" hidden>
-              Open chat <span class="badge badge-subtle theme-secondary" data-social-unread hidden></span>
+              <span data-i18n="pending.openChat">Open chat</span> <span class="badge badge-subtle theme-secondary" data-social-unread hidden></span>
             </button>
             <a class="btn-outline theme-secondary" href="/app" data-i18n="appMeta.androidApp">Android app</a>
-            <button id="login-logout-btn" class="btn login-logout-btn" type="button">Sign out</button>
+            <button id="login-logout-btn" class="btn login-logout-btn" type="button" data-i18n="profile.signOut">Sign out</button>
           </div>
         </div>
       </div>
     </main>
     <footer class="app-footer">
-      <span class="login-footer-text">Listen to music with friends, in sync.</span>
+      <span class="login-footer-text" data-i18n="login.footer">Listen to music with friends, in sync.</span>
     </footer>
   </div>
 
@@ -290,9 +290,9 @@
       <div class="card w-100 pending-approval-card">
         <div class="card-body text-center">
           <div id="pending-icon" class="pending-icon fs-3xl mb-3" aria-hidden="true">&#x23F3;</div>
-          <h1 id="pending-title" class="h5">Waiting for Approval</h1>
-          <p id="pending-message" class="fg-3 pending-message">Your account is pending admin approval. You'll be able to access playlists once approved.</p>
-          <button id="pending-retry-btn" class="btn-solid theme-primary" type="button">Check Status</button>
+          <h1 id="pending-title" class="h5" data-i18n="pending.title">Waiting for approval</h1>
+          <p id="pending-message" class="fg-3 pending-message" data-i18n="pending.message">Your account is waiting for an administrator to approve it. You can use listen-along once it is approved.</p>
+          <button id="pending-retry-btn" class="btn-solid theme-primary" type="button" data-i18n="pending.check">Check status</button>
         </div>
       </div>
     </main>
@@ -558,25 +558,25 @@
         <div class="card-body vstack gap-4">
           <p class="fs-sm fg-3 mb-0"><span data-i18n="tokens.introBefore">A token lets the</span> <code>la</code> <span data-i18n="tokens.introAfter">command-line tool and its downloaders (la worker) use the library as you. Uploads are credited to your name. Make one per computer and revoke it when you stop using it.</span></p>
           <form id="profile-token-form" class="input-group">
-            <input type="text" id="profile-token-label" class="form-control" maxlength="100" placeholder="Label, e.g. Desktop" aria-label="Token label" autocomplete="off" required>
+            <input type="text" id="profile-token-label" class="form-control" maxlength="100" placeholder="Label, e.g. Desktop" aria-label="Token label" data-i18n-placeholder="tokens.placeholder" data-i18n-aria-label="tokens.label" autocomplete="off" required>
             <button id="profile-token-create-btn" class="btn" type="submit" data-i18n="profile.createToken">Create token</button>
           </form>
           <div id="profile-new-token" class="alert theme-success flex-column align-items-stretch gap-3 mb-0" role="status" hidden>
-            <p class="mb-0 fs-sm">New token <strong id="profile-new-token-label"></strong>. Copy it now: it is shown only once.</p>
+            <p class="mb-0 fs-sm"><span data-i18n="tokens.newToken">New token</span> <strong id="profile-new-token-label"></strong>. <span data-i18n="tokens.copyNow">Copy it now: it is shown only once.</span></p>
             <div class="input-group">
-              <input type="text" id="profile-new-token-value" class="form-control font-monospace fs-sm" readonly aria-label="New token">
-              <button id="profile-copy-token-btn" class="btn" type="button">Copy</button>
+              <input type="text" id="profile-new-token-value" class="form-control font-monospace fs-sm" readonly aria-label="New token" data-i18n-aria-label="tokens.newToken">
+              <button id="profile-copy-token-btn" class="btn" type="button" data-i18n="common.copy">Copy</button>
             </div>
             <div>
-              <p class="mb-1 fs-sm">Set up the CLI:</p>
+              <p class="mb-1 fs-sm" data-i18n="tokens.setUp">Set up the CLI:</p>
               <pre class="mb-0 fs-xs profile-token-usage"><code id="profile-token-usage"></code></pre>
             </div>
             <div class="text-end">
-              <button id="profile-new-token-done-btn" class="btn btn-sm" type="button">Done</button>
+              <button id="profile-new-token-done-btn" class="btn btn-sm" type="button" data-i18n="common.done">Done</button>
             </div>
           </div>
           <ul id="profile-tokens-list" class="list-group profile-tokens-list">
-            <li class="list-group-item app-empty">Loading...</li>
+            <li class="list-group-item app-empty" data-i18n="landing.loading">Loading…</li>
           </ul>
         </div>
       </section>
@@ -588,19 +588,19 @@
         </div>
         <div class="card-body vstack gap-4">
           <p id="profile-activity-summary" class="fs-sm fg-2 mb-0"></p>
-          <nav class="app-seg profile-activity-tabs" aria-label="Activity">
+          <nav class="app-seg profile-activity-tabs" aria-label="Your activity" data-i18n-aria-label="profile.activity">
             <button class="active" type="button" data-activity-tab="uploaded"><span data-i18n="profile.tabUploaded">Uploaded</span> <span class="badge badge-subtle theme-secondary" data-activity-count="uploaded"></span></button>
             <button type="button" data-activity-tab="asked"><span data-i18n="profile.tabAsked">Asked for</span> <span class="badge badge-subtle theme-secondary" data-activity-count="asked"></span></button>
-            <button type="button" data-activity-tab="fulfilled" title="Requests your downloaders fulfilled"><span data-i18n="profile.tabFulfilled">Fulfilled</span> <span class="badge badge-subtle theme-secondary" data-activity-count="fulfilled"></span></button>
-            <button type="button" data-activity-tab="workers" title="Your downloaders (la worker)"><span data-i18n="profile.tabWorkers">Downloaders</span> <span class="badge badge-subtle theme-secondary" data-activity-count="workers"></span></button>
+            <button type="button" data-activity-tab="fulfilled" title="Requests your downloaders fulfilled" data-i18n-title="profileActivity.fulfilledHint"><span data-i18n="profile.tabFulfilled">Fulfilled</span> <span class="badge badge-subtle theme-secondary" data-activity-count="fulfilled"></span></button>
+            <button type="button" data-activity-tab="workers" title="Your downloaders (la worker)" data-i18n-title="profileActivity.workersHint"><span data-i18n="profile.tabWorkers">Downloaders</span> <span class="badge badge-subtle theme-secondary" data-activity-count="workers"></span></button>
           </nav>
           <ul id="profile-activity-list" class="list-group profile-activity-list">
-            <li class="list-group-item app-empty">Loading...</li>
+            <li class="list-group-item app-empty" data-i18n="landing.loading">Loading…</li>
           </ul>
           <div id="profile-activity-pager" class="d-flex align-items-center justify-content-between gap-2" hidden>
-            <button type="button" id="profile-activity-prev" class="btn btn-outline btn-sm">Previous</button>
+            <button type="button" id="profile-activity-prev" class="btn btn-outline btn-sm" data-i18n="common.previous">Previous</button>
             <span id="profile-activity-range" class="fs-sm fg-2" aria-live="polite"></span>
-            <button type="button" id="profile-activity-next" class="btn btn-outline btn-sm">Next</button>
+            <button type="button" id="profile-activity-next" class="btn btn-outline btn-sm" data-i18n="common.next">Next</button>
           </div>
         </div>
       </section>

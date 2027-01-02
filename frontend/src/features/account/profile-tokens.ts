@@ -1,15 +1,16 @@
 // "CLI tokens" card on the profile page: the logged-in user's own tokens for
 // the `la` CLI (GET/POST/DELETE /api/tokens). Approved accounts only; the
 // full token is shown once, right after it is created.
+import { dateLocale } from '../../shared/relative-time.ts';
 import { auth } from '../../shared/state.ts';
-import { showToast, escapeHtml } from '../../shared/ui.ts';
+import { showToast, escapeHtml, t, tf } from '../../shared/ui.ts';
 import { byId, maybeById } from '../../shared/dom.ts';
 import type { ApiError, ApiToken, TokenCreatedResponse, TokenListResponse } from '../../shared/types.ts';
 
 function when(value: string | null | undefined): string {
   if (!value) return '';
   const d = new Date(value);
-  return isNaN(d.getTime()) ? '' : d.toLocaleString();
+  return isNaN(d.getTime()) ? '' : d.toLocaleString(dateLocale());
 }
 
 /** The JSON answer, typed by the caller (T); an error status throws. */
@@ -26,20 +27,22 @@ async function api<T>(method: string, url: string, body?: unknown): Promise<T> {
   return data as T;
 }
 
+let shown: ApiToken[] | null = null;
 function renderList(tokens: ApiToken[]): void {
+  shown = tokens;
   const list = maybeById('profile-tokens-list');
   if (!list) return;
   if (!tokens.length) {
-    list.innerHTML = '<li class="list-group-item app-empty">No tokens yet.</li>';
+    list.innerHTML = `<li class="list-group-item app-empty">${escapeHtml(t('tokens.none', 'No tokens yet.'))}</li>`;
     return;
   }
-  list.innerHTML = tokens.map((t) => `
+  list.innerHTML = tokens.map((token) => `
     <li class="list-group-item d-flex align-items-center gap-3 profile-token-item">
       <div class="min-w-0 flex-grow-1">
-        <div class="fw-medium text-truncate">${escapeHtml(t.label)}</div>
-        <div class="fs-xs fg-3 text-break"><span class="font-monospace">${escapeHtml(t.prefix)}…</span> · created ${escapeHtml(when(t.created_at))} · ${t.last_used_at ? 'last used ' + escapeHtml(when(t.last_used_at)) : 'never used'}</div>
+        <div class="fw-medium text-truncate">${escapeHtml(token.label)}</div>
+        <div class="fs-xs fg-3 text-break"><span class="font-monospace">${escapeHtml(token.prefix)}…</span> · ${escapeHtml(tf('tokens.created', 'created {when}', { when: when(token.created_at) }))} · ${escapeHtml(token.last_used_at ? tf('tokens.lastUsed', 'last used {when}', { when: when(token.last_used_at) }) : t('tokens.neverUsed', 'never used'))}</div>
       </div>
-      <button class="btn-outline theme-danger btn-sm" type="button" data-token-revoke="${escapeHtml(t.id)}" data-token-label="${escapeHtml(t.label)}">Revoke</button>
+      <button class="btn-outline theme-danger btn-sm" type="button" data-token-revoke="${escapeHtml(token.id)}" data-token-label="${escapeHtml(token.label)}">${escapeHtml(t('tokens.revoke', 'Revoke'))}</button>
     </li>`).join('');
 }
 
@@ -57,7 +60,7 @@ function showNewToken(token: string, record: ApiToken): void {
   byId('profile-new-token-label').textContent = `"${record.label}"`;
   byId<HTMLInputElement>('profile-new-token-value').value = token;
   byId('profile-token-usage').textContent =
-    `la config set server ${window.location.origin}\nla config set token ${token}\nla whoami\nla worker      # optional: be a downloader for everyone's requests`;
+    `la config set server ${window.location.origin}\nla config set token ${token}\nla whoami\nla worker      # ${t('tokens.optionalWorker', "optional: be a downloader for everyone's requests")}`;
   byId('profile-new-token').hidden = false;
   byId<HTMLInputElement>('profile-new-token-value').focus();
   byId<HTMLInputElement>('profile-new-token-value').select();
@@ -88,7 +91,7 @@ export function setupProfileTokens(): void {
       showNewToken(token, record);
       loadTokens();
     } catch (err) {
-      showToast(`Could not create token: ${(err as Error).message}`, 'error');
+      showToast(tf('tokens.createFailed', 'Could not create token: {error}', { error: (err as Error).message }), 'error');
     } finally {
       btn.disabled = false;
     }
@@ -99,26 +102,28 @@ export function setupProfileTokens(): void {
     const value = byId<HTMLInputElement>('profile-new-token-value').value;
     try {
       await navigator.clipboard.writeText(value);
-      btn.textContent = 'Copied';
-      setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
+      btn.textContent = t('common.copied', 'Copied');
+      setTimeout(() => { btn.textContent = t('common.copy', 'Copy'); }, 2000);
     } catch {
       byId<HTMLInputElement>('profile-new-token-value').select();
-      showToast('Select the token and copy it', 'info');
+      showToast(t('tokens.selectAndCopy', 'Select the token and copy it'), 'info');
     }
   });
 
+  // The language is changed on this very page.
+  window.addEventListener('languageChanged', () => { if (shown) renderList(shown); });
   byId('profile-new-token-done-btn').addEventListener('click', hideNewToken);
 
   byId('profile-tokens-list').addEventListener('click', async (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-token-revoke]');
     if (!btn) return;
-    if (!confirm(`Revoke the token "${btn.dataset.tokenLabel}"? The CLI using it stops working.`)) return;
+    if (!confirm(tf('tokens.confirmRevoke', 'Revoke the token “{label}”? The CLI using it stops working.', { label: btn.dataset.tokenLabel as string }))) return;
     btn.disabled = true;
     try {
       await api('DELETE', `/api/tokens/${encodeURIComponent(btn.dataset.tokenRevoke as string)}`);
-      showToast('Token revoked', 'success');
+      showToast(t('tokens.revoked', 'Token revoked'), 'success');
     } catch (err) {
-      showToast(`Could not revoke: ${(err as Error).message}`, 'error');
+      showToast(tf('tokens.revokeFailed', 'Could not revoke: {error}', { error: (err as Error).message }), 'error');
     }
     loadTokens();
   });

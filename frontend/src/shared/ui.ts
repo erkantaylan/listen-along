@@ -149,6 +149,9 @@ export function t(key: string, fallback: string, replacements: Record<string, st
   return fallback;
 }
 
+/** t() with {placeholders} filled in the fallback too. */
+export const tf = (key: string, fallback: string, vars: Record<string, string | number>): string => t(key, fallback, vars).replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+
 export function formatTime(seconds: number | null | undefined): string {
   if (!seconds || !isFinite(seconds)) return '0:00';
   const mins = Math.floor(seconds / 60);

@@ -3,7 +3,7 @@
 // server decides who may see / edit what (backend/src/core/playlists/playlistAccess.ts); this
 // only mirrors it in the UI.
 import { state, elements, socket, STORAGE_KEYS, viewActivators, storageSet, storageRemove, setSuppressJoinToasts, setPlaylistsInterval } from '../../shared/state.ts';
-import { showView, showToast, escapeHtml, formatAge, copyToClipboard, t, navigateTo } from '../../shared/ui.ts';
+import { showView, showToast, escapeHtml, formatAge, copyToClipboard, t, navigateTo, tf } from '../../shared/ui.ts';
 import { maybeById, byId } from '../../shared/dom.ts';
 import { parseRoute, playlistPath } from '../../router.ts';
 import { player } from '../../player/player.ts';
@@ -205,12 +205,12 @@ export function sharePlaylist(): void {
   dialog.setAttribute('aria-modal', 'true');
   dialog.setAttribute('aria-labelledby', 'share-title');
   // navigator.share is missing in some browsers (lib.dom types it as always there).
-  dialog.innerHTML = `<div class="card app-modal-card share-dialog"><div class="card-header d-flex flex-row align-items-center justify-content-between gap-2"><h2 id="share-title" class="h6 mb-0">Share playlist</h2><button class="btn-text theme-secondary btn-icon btn-sm share-close-btn" id="share-close-btn" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button></div><div class="card-body text-center"><img class="share-qr d-block mx-auto mb-4" src="${escapeHtml(qrUrl)}" alt="QR code for the playlist link" width="200" height="200"><div class="form-control fs-sm text-break user-select-all share-url">${escapeHtml(url)}</div></div><div class="card-footer d-flex justify-content-end gap-2 share-actions">${(navigator.share as Navigator['share'] | undefined) ? '<button class="btn" id="share-native-btn" type="button">Share...</button>' : ''}<button class="btn-solid theme-primary" id="share-copy-btn" type="button">Copy Link</button></div></div>`;
+  dialog.innerHTML = `<div class="card app-modal-card share-dialog"><div class="card-header d-flex flex-row align-items-center justify-content-between gap-2"><h2 id="share-title" class="h6 mb-0">${escapeHtml(t('playlist.sharePlaylist', 'Share playlist'))}</h2><button class="btn-text theme-secondary btn-icon btn-sm share-close-btn" id="share-close-btn" type="button" aria-label="${escapeHtml(t('common.close', 'Close'))}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button></div><div class="card-body text-center"><img class="share-qr d-block mx-auto mb-4" src="${escapeHtml(qrUrl)}" alt="${escapeHtml(t('share.qr', 'QR code for the playlist link'))}" width="200" height="200"><div class="form-control fs-sm text-break user-select-all share-url">${escapeHtml(url)}</div></div><div class="card-footer d-flex justify-content-end gap-2 share-actions">${(navigator.share as Navigator['share'] | undefined) ? `<button class="btn" id="share-native-btn" type="button">${escapeHtml(t('share.native', 'Share…'))}</button>` : ''}<button class="btn-solid theme-primary" id="share-copy-btn" type="button">${escapeHtml(t('share.copy', 'Copy link'))}</button></div></div>`;
   document.body.appendChild(dialog);
   byId<HTMLButtonElement>('share-copy-btn').addEventListener('click', function() { copyToClipboard(url); });
   if (navigator.share) {
     var nativeBtn = maybeById<HTMLButtonElement>('share-native-btn');
-    if (nativeBtn) nativeBtn.addEventListener('click', function() { navigator.share({ title: 'Listen to my playlist on listen-along', text: 'Listen to music together with me', url }).catch(function() {}); });
+    if (nativeBtn) nativeBtn.addEventListener('click', function() { navigator.share({ title: t('share.nativeTitle', 'Listen to my playlist on listen-along'), text: t('share.nativeText', 'Listen to music together with me'), url }).catch(function() {}); });
   }
   byId<HTMLButtonElement>('share-close-btn').addEventListener('click', function() { dialog.remove(); });
   dialog.addEventListener('click', function(e) { if (e.target === dialog) dialog.remove(); });
@@ -232,7 +232,7 @@ export function handlePlaylistCreated(data: PlaylistCreatedPayload, updatePinBut
   updatePinButton();
   showView('playlist');
   syncMembership();
-  showToast(data.visibility === 'private' ? 'Private playlist created. Only you can see it.' : 'Playlist created! Share the link to invite friends.', 'success');
+  showToast(data.visibility === 'private' ? t('playlist.createdPrivate', 'Private playlist created. Only you can see it.') : t('playlist.createdPublic', 'Playlist created! Share the link to invite friends.'), 'success');
 }
 
 export function handlePlaylistJoined(data: PlaylistJoinedPayload, updatePinButton: () => void, updateListeners: () => void, updateQueue: () => void): void {
@@ -284,7 +284,7 @@ export function handlePlaylistError(data: PlaylistErrorPayload): void {
   if (data.message && data.message.toLowerCase().includes('not found')) {
     storageRemove(STORAGE_KEYS.LAST_PLAYLIST);
     }
-  showToast(data.message || 'Playlist error', 'error');
+  showToast(data.message || t('error.generic', 'Something went wrong'), 'error');
 }
 
 export function handlePlaylistRenamed(data: PlaylistRenamedPayload): void {
@@ -292,7 +292,7 @@ export function handlePlaylistRenamed(data: PlaylistRenamedPayload): void {
   if (data.playlistId !== state.playlistId) return;
   state.playlistName = data.name || null;
   renderPlaylistHeader();
-  showToast(`Playlist renamed to "${data.name}"`, 'success');
+  showToast(tf('playlist.renamed', 'Playlist renamed to “{name}”', { name: data.name || '' }), 'success');
 }
 
 // Name / visibility / owner changed (sent to everyone with the playlist open).
@@ -330,7 +330,7 @@ export function handleUserJoined(data: PlaylistUserChangePayload, updateListener
   import('../../shared/state.ts').then(mod => {
     if (mod.suppressJoinToasts) return;
     const joinDisplay = data.user.emoji ? `${data.user.emoji} ${data.user.username}` : data.user.username;
-    showToast(`${joinDisplay} joined`, 'success');
+    showToast(tf('playlist.joined', '{name} joined', { name: joinDisplay }), 'success');
   });
 }
 
@@ -348,7 +348,7 @@ export function handlePlaylistClosed(data: PlaylistClosedPayload, resetPlaylistP
   if (membership.viewing === playlistId) membership.viewing = null;
   if (wasContext) player.stop();
   if (playlistId === state.playlistId) {
-    showToast(data.message || 'This playlist is no longer available.', 'error');
+    showToast(t('playlist.unavailable', 'This playlist is no longer available.'), 'error');
     storageRemove(STORAGE_KEYS.LAST_PLAYLIST);
     closePlaylistPage(resetPlaylistPage);
     navigateTo('/');

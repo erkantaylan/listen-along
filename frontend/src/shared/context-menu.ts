@@ -33,6 +33,7 @@
 // menu is suppressed on rows only (and kept on links and when Shift is held).
 // getItems(row) may return a Promise; returning nothing opens no menu.
 
+import { t } from './ui.ts';
 import { submenuPosition } from './context-menu-rules.ts';
 
 // One entry of a menu. Which kind it is follows from the fields it has, as the
@@ -318,7 +319,7 @@ function openSubmenu(btn: HTMLElement, { focus = false }: { focus?: boolean } = 
   el.setAttribute('role', asMenu ? 'menu' : 'dialog');
   el.setAttribute('aria-label', def.label);
   el.tabIndex = -1;
-  el.innerHTML = `${asSheet ? `<div class="app-ctx-sub-head"><button type="button" class="btn-text theme-secondary btn-icon btn-sm app-ctx-sub-back" aria-label="${escapeHtml(def.backLabel || 'Back')}" title="${escapeHtml(def.backLabel || 'Back')}">${BACK_ICON}</button><h2 class="h6 mb-0 text-truncate">${escapeHtml(def.label)}</h2></div>` : ''}
+  el.innerHTML = `${asSheet ? `<div class="app-ctx-sub-head"><button type="button" class="btn-text theme-secondary btn-icon btn-sm app-ctx-sub-back" aria-label="${escapeHtml(def.backLabel || t('common.back', 'Back'))}" title="${escapeHtml(def.backLabel || t('common.back', 'Back'))}">${BACK_ICON}</button><h2 class="h6 mb-0 text-truncate">${escapeHtml(def.label)}</h2></div>` : ''}
     ${def.searchLabel ? `<div class="app-ctx-sub-search"><input type="search" class="form-control form-control-sm" aria-label="${escapeHtml(def.searchLabel)}" placeholder="${escapeHtml(def.searchLabel)}" autocomplete="off" enterkeyhint="go"></div>` : ''}
     <div class="app-ctx-sub-list"${asMenu ? '' : ` role="menu" aria-label="${escapeHtml(def.label)}"`}></div>
     ${def.footer && def.footer.length ? '<div class="app-ctx-sub-footer"></div>' : ''}`;
@@ -502,7 +503,7 @@ export function updateContextMenu(items: MenuItem[] | null | undefined): void {
  * where focus goes back after Escape / a selection; options.focusFirst:
  * focus the first item (keyboard), else the menu itself.
  */
-export function openContextMenu(at: MenuAt | null | undefined, items: MenuItem[] | null | undefined, { label = 'Actions', trigger = null, returnFocus = null, focusFirst = false, kind = 'menu', sheet = false, className = '' }: MenuOptions = {}): HTMLElement | null {
+export function openContextMenu(at: MenuAt | null | undefined, items: MenuItem[] | null | undefined, { label = t('common.actions', 'Actions'), trigger = null, returnFocus = null, focusFirst = false, kind = 'menu', sheet = false, className = '' }: MenuOptions = {}): HTMLElement | null {
   closeContextMenu();
   if (!items || !items.length) return null;
   const el = document.createElement('div');
@@ -580,7 +581,7 @@ export function bindContextMenu(root: HTMLElement | null, { rowSelector, trigger
     const mine = ++seq;
     const items = await getItems(row);
     if (mine !== seq || !items || !document.contains(row)) return;
-    openContextMenu(at, items, { label: label ? label(row) : 'Song actions', returnFocus: extra.trigger || row, sheet: true, ...extra });
+    openContextMenu(at, items, { label: label ? label(row) : t('common.actions', 'Actions'), returnFocus: extra.trigger || row, sheet: true, ...extra });
   };
 
   // Long-press (touch / pen): open at the finger, swallow what follows.

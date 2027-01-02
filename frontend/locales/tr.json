@@ -50,7 +50,12 @@
     "notFound": "Çalma listesi bulunamadı",
     "addSongs": "Şarkı ekle",
     "kindPublic": "Herkese açık çalma listesi",
-    "kindPrivate": "Özel çalma listesi"
+    "kindPrivate": "Özel çalma listesi",
+    "createdPrivate": "Gizli çalma listesi oluşturuldu. Yalnızca sen görebilirsin.",
+    "createdPublic": "Çalma listesi oluşturuldu! Arkadaşlarını çağırmak için bağlantıyı paylaş.",
+    "renamed": "Çalma listesinin yeni adı: “{name}”",
+    "unavailable": "Bu çalma listesi artık yok.",
+    "joined": "{name} katıldı"
   },
   "player": {
     "noTrackPlaying": "Şarkı çalmıyor",
@@ -76,7 +81,9 @@
     "seek": "Konum",
     "volume": "Ses düzeyi",
     "playingFrom": "Çalınan yer",
-    "resume": "Sürdür: {name}"
+    "resume": "Sürdür: {name}",
+    "enableAudio": "Sesi açmak için dokun",
+    "playFailed": "Ses çalınamadı. Yeniden dene."
   },
   "playbackMode": {
     "replayAll": "Listeyi tekrarla",
@@ -147,7 +154,9 @@
     "nothing": "Sırada bir şey yok. Herhangi bir şarkıda “Sıraya ekle”yi kullan.",
     "leaderChooses": "Ne çalacağını {name} seçiyor.",
     "notWhileFollowing": "Birlikte dinlerken olmaz",
-    "removeFromQueueNamed": "{title} şarkısını sıradan çıkar"
+    "removeFromQueueNamed": "{title} şarkısını sıradan çıkar",
+    "startsAgain": "Ardından baştan başlar",
+    "moreListeners": "{count} kişi daha"
   },
   "dashboard": {
     "diskUsage": "Disk kullanımı",
@@ -240,7 +249,8 @@
     "olderHint": "Eski mesajlar için yukarı kaydır",
     "sendFailed": "Mesaj gönderilemedi",
     "placeholder": "Herkese yaz",
-    "send": "Gönder"
+    "send": "Gönder",
+    "deleteFailed": "Mesaj silinemedi"
   },
   "listen": {
     "listenAlong": "Birlikte dinle",
@@ -339,7 +349,14 @@
     "goToAlbum": "Albüme git",
     "markBroken": "Bozuk olarak işaretle",
     "editReport": "Bildirimi düzenle…",
-    "unmarkBroken": "Bozuk işaretini kaldır"
+    "unmarkBroken": "Bozuk işaretini kaldır",
+    "actionsFor": "{title} için işlemler",
+    "actions": "Şarkı işlemleri",
+    "more": "Diğer işlemler",
+    "moreFor": "{title} için diğer işlemler",
+    "thisSong": "bu şarkı",
+    "reportedByOne": "1 kişi zaten bildirdi",
+    "reportedByMany": "{count} kişi zaten bildirdi"
   },
   "radio": {
     "title": "Radyo",
@@ -387,7 +404,23 @@
   },
   "tokens": {
     "introBefore": "Token,",
-    "introAfter": "komut satırı aracının ve indiricilerinin (la worker) kütüphaneyi sizin adınıza kullanmasını sağlar. Yüklemeler sizin adınıza kaydedilir. Her bilgisayar için ayrı bir tane oluşturun ve kullanmayı bıraktığınızda iptal edin."
+    "introAfter": "komut satırı aracının ve indiricilerinin (la worker) kütüphaneyi sizin adınıza kullanmasını sağlar. Yüklemeler sizin adınıza kaydedilir. Her bilgisayar için ayrı bir tane oluşturun ve kullanmayı bıraktığınızda iptal edin.",
+    "label": "Anahtar etiketi",
+    "placeholder": "Etiket, ör. Masaüstü",
+    "newToken": "Yeni anahtar",
+    "copyNow": "Şimdi kopyala: yalnızca bir kez gösterilir.",
+    "setUp": "CLI’yi ayarla:",
+    "none": "Henüz anahtar yok.",
+    "created": "oluşturuldu: {when}",
+    "lastUsed": "son kullanım: {when}",
+    "neverUsed": "hiç kullanılmadı",
+    "revoke": "İptal et",
+    "optionalWorker": "isteğe bağlı: herkesin istekleri için indirici ol",
+    "createFailed": "Anahtar oluşturulamadı: {error}",
+    "selectAndCopy": "Anahtarı seçip kopyala",
+    "confirmRevoke": "“{label}” anahtarı iptal edilsin mi? Onu kullanan CLI çalışmaz olur.",
+    "revoked": "Anahtar iptal edildi",
+    "revokeFailed": "İptal edilemedi: {error}"
   },
   "artists": {
     "title": "Sanatçılar",
@@ -523,7 +556,30 @@
     "undo": "Geri al"
   },
   "reports": {
-    "autoReason": "Çalınamadı (otomatik bildirildi)"
+    "autoReason": "Çalınamadı (otomatik bildirildi)",
+    "reason": {
+      "wrongSong": "Yanlış şarkı",
+      "badAudio": "Ses kalitesi kötü",
+      "cutOff": "Yarıda kesiliyor",
+      "loudness": "Çok kısık / çok yüksek"
+    },
+    "noReason": "Neden belirtilmemiş",
+    "summaryOne": "Değiştirilmesi gerekiyor: 1 kişi bozuk olarak işaretledi",
+    "summaryMany": "Değiştirilmesi gerekiyor: {count} kişi bozuk olarak işaretledi",
+    "showDetails": "Ayrıntıları göster",
+    "headOne": "Değiştirilmesi gerekiyor · 1 bildirim",
+    "headMany": "Değiştirilmesi gerekiyor · {count} bildirim",
+    "unmarked": "İşaret kaldırıldı: artık senin bildirimin yok",
+    "unmarkFailed": "İşaret kaldırılamadı: {error}",
+    "editTitle": "Bildirimini düzenle",
+    "explain": "Birisi sesini değiştirene kadar herkeste uyarı simgesiyle görünür.",
+    "whatIsWrong": "Sorun ne?",
+    "describe": "Ya da anlat…",
+    "reasonLabel": "Neden",
+    "update": "Güncelle",
+    "updated": "Bildirim güncellendi",
+    "marked": "“{title}” bozuk olarak işaretlendi",
+    "markFailed": "İşaretlenemedi: {error}"
   },
   "search": {
     "title": "Ara",
@@ -621,7 +677,9 @@
       "failed": "Giriş yapılamadı. Lütfen tekrar deneyin.",
       "unavailable": "Giriş hizmetine şu anda ulaşılamıyor. Lütfen biraz sonra tekrar deneyin.",
       "linkConflict": "Girişiniz buradaki bir hesaba bağlanamadı. Lütfen yöneticiye başvurun."
-    }
+    },
+    "subtitle": "Arkadaşlarınla dinlemek için giriş yap",
+    "footer": "Arkadaşlarınla aynı anda müzik dinle."
   },
   "folders": {
     "heading": "Klasörler",
@@ -787,7 +845,8 @@
     "tabUploaded": "Yüklenen",
     "tabAsked": "İstenen",
     "tabFulfilled": "Karşılanan",
-    "tabWorkers": "İndiriciler"
+    "tabWorkers": "İndiriciler",
+    "avatar": "Avatar {emoji}"
   },
   "jobs": {
     "empty": "Henüz bir şey yok. Burada başlattığın indirmeler ve bir listede istediğin şarkılar burada görünür.",
@@ -821,6 +880,124 @@
       "done": "bitti",
       "failed": "başarısız",
       "cancelled": "iptal"
-    }
+    },
+    "toastReplaced": "“{title}” şarkısının sesi değiştirildi",
+    "toastReplaceFailed": "“{title}” değiştirilemedi: {error}",
+    "toastDownloaded": "“{title}” indirildi",
+    "toastFailed": "“{title}” indirilemedi: {error}",
+    "alreadyInLibrary": "“{title}” zaten kütüphanede",
+    "alreadyAndAdded": "“{title}” zaten kütüphanedeydi ve listeye eklendi"
+  },
+  "time": {
+    "justNow": "az önce",
+    "minutesAgo": "{n} dk önce",
+    "hoursAgo": "{n} sa önce",
+    "daysAgo": "{n} gün önce"
+  },
+  "common": {
+    "close": "Kapat",
+    "back": "Geri",
+    "actions": "İşlemler",
+    "optional": "(isteğe bağlı)",
+    "save": "Kaydet",
+    "copy": "Kopyala",
+    "copied": "Kopyalandı",
+    "done": "Bitti",
+    "previous": "Önceki",
+    "next": "Sonraki",
+    "unknown": "Bilinmiyor"
+  },
+  "replace": {
+    "openFailed": "Şarkı açılamadı: {error}",
+    "explain": "Değişiklikler herkes için geçerlidir ve kaydedilir; değiştirilen dosya geri getirilemez.",
+    "markedBroken": "Bozuk olarak işaretlendi",
+    "fieldTitle": "Ad",
+    "fieldArtist": "Sanatçı",
+    "fieldAlbum": "Albüm",
+    "fieldLink": "YouTube veya kaynak bağlantısı",
+    "openLink": "Şimdiki bağlantıyı yeni sekmede aç",
+    "fieldFile": "Ses dosyası",
+    "fileKinds": "(isteğe bağlı, .m4a AAC veya .opus)",
+    "fileHint": "Dosya hemen kullanılır, bağlantı indirilmez; bağlantı o zaman yalnızca kaynağı gösterir.",
+    "replace": "Değiştir",
+    "fromLink": "Bağlantıdan değiştir",
+    "fileWins": "Dosya kullanılır; bu bağlantı yalnızca kaynağı gösterir.",
+    "sameVideo": "Bu şarkı zaten bu videoyu kullanıyor; değiştirilecek bir şey yok.",
+    "lookingUp": "Videoya bakılıyor…",
+    "lengthUnknown": "süresi bilinmiyor",
+    "keeps": "Şarkının yukarıdaki adı, sanatçısı ve albümü kalır.",
+    "differs": "Bu video {video}, şarkı {song}. Bu, şarkıyı herkes için değiştirir ve geri alınamaz.",
+    "lookupFailed": "Bu videoya bakılamadı. Yine de ondan değiştirebilirsin; indirici alamazsa hiçbir şey değişmez.",
+    "inProgress": "Bu şarkı için zaten bir değiştirme sürüyor.",
+    "someoneElse": "Başka biri bu şarkıyı zaten bir bağlantıdan değiştiriyor.",
+    "canUpload": "Bunun yerine yine de dosya yükleyebilirsin.",
+    "progress": "Yükleme ilerlemesi",
+    "stopWaiting": "Beklemeyi bırak",
+    "onlyYoutube": "Yalnızca YouTube videosu indirilebilir. Bu bağlantıyı kaynak olarak tutmak için bir dosya seç.",
+    "songGone": "Bu şarkı artık kütüphanede değil.",
+    "finished": "Değiştirildi. Bu şarkının olduğu her liste artık yeni sesi çalıyor.",
+    "saved": "“{title}” kaydedildi",
+    "badFile": "Yalnızca .m4a (AAC) ve .opus (Opus) dosyaları kabul edilir.",
+    "badLink": "Kaynak bağlantısı http:// veya https:// ile başlamalı",
+    "uploading": "Yükleniyor…",
+    "queuing": "Sıraya alınıyor…",
+    "saving": "Kaydediliyor…",
+    "saveFailed": "Kaydedilemedi: {error}",
+    "replaceFailed": "Değiştirilemedi: {error}"
+  },
+  "profileActivity": {
+    "range": "{from}–{to} / {total}",
+    "viaWorker": "indiricin {worker} ile",
+    "withCli": "CLI ile yüklendi",
+    "noUploads": "Henüz bir şey yok. CLI ile senin ya da indiricilerinin yüklediği şarkılar burada görünür.",
+    "uploadedBy": "{name} yükledi",
+    "byWorker": "{worker}",
+    "fromReplace": "Bağlantıdan değiştirme",
+    "fromBox": "İndirme kutusu",
+    "noRequests": "Henüz bir şey yok. Bir listede istediğin ya da kütüphaneden indirdiğin şarkılar burada görünür.",
+    "someone": "biri",
+    "onWorker": "{worker} üzerinde",
+    "noFulfilled": "Henüz bir şey yok. İnsanların istediği şarkıları getirmek için `la worker` çalıştır.",
+    "jobsDoneOne": "1 iş bitti",
+    "jobsDoneMany": "{count} iş bitti",
+    "jobsFailed": "{count} başarısız",
+    "lastConnected": "son bağlantı: {when}",
+    "busy": "meşgul",
+    "online": "çevrimiçi",
+    "offline": "çevrimdışı",
+    "noWorkers": "Henüz indirici yok. Yukarıdan bir CLI anahtarı oluştur ve evdeki bir bilgisayarda `la worker` çalıştır.",
+    "sumUploadedOne": "1 şarkı yüklendi ({byWorkers} tanesi indiricilerinle)",
+    "sumUploaded": "{count} şarkı yüklendi ({byWorkers} tanesi indiricilerinle)",
+    "sumAsked": "{asked} istendi, {fulfilled} karşılandı",
+    "sumDownloads": "{count} indirme başlatıldı",
+    "sumFulfilled": "{count} istek indiricilerince karşılandı",
+    "failed": "Etkinliğin yüklenemedi: {error}",
+    "fulfilledHint": "İndiricilerinin karşıladığı istekler",
+    "workersHint": "İndiricilerin (la worker)"
+  },
+  "pending": {
+    "checking": "Kontrol ediliyor…",
+    "still": "Hâlâ onay bekleniyor",
+    "check": "Durumu kontrol et",
+    "deniedTitle": "Erişim reddedildi",
+    "denied": "Hesabın yönetici tarafından reddedildi. Ayrıntı için yöneticiye başvur.",
+    "title": "Onay bekleniyor",
+    "message": "Hesabın bir yöneticinin onayını bekliyor. Onaylanınca listen-along’u kullanabilirsin.",
+    "openChat": "Sohbeti aç",
+    "unavailableTitle": "Erişim yok",
+    "unavailable": "Bu özel bir uygulamadır. Erişimin olması gerektiğini düşünüyorsan doğrudan yöneticiye başvur."
+  },
+  "share": {
+    "native": "Paylaş…",
+    "copy": "Bağlantıyı kopyala",
+    "qr": "Çalma listesi bağlantısının QR kodu",
+    "nativeTitle": "Çalma listemi listen-along’da dinle",
+    "nativeText": "Benimle birlikte müzik dinle"
+  },
+  "saveFiles": {
+    "progress": "İndiriliyor {done}/{total}: {title}",
+    "cancelled": "İndirme durduruldu. Kaydedilen şarkı: {count}",
+    "some": "Kaydedilen şarkı: {count}, başarısız: {failed}",
+    "done": "Cihazına kaydedilen şarkı: {count}"
   }
 }

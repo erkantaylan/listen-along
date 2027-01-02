@@ -3,6 +3,7 @@
 // `la worker` — and follow its status live (socket jobs:update /
 // workers:update). Song requests made in a playlist are jobs too and show up
 // in the same list.
+import { dateLocale } from '../../shared/relative-time.ts';
 import { state } from '../../shared/state.ts';
 import { showToast, t } from '../../shared/ui.ts';
 import { byId, maybeById } from '../../shared/dom.ts';
@@ -140,7 +141,7 @@ function jobHtml(job: DownloadJob): string {
     <div class="libpage-info min-w-0">
       <div class="fw-medium text-truncate" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
       <div class="fs-sm fg-2 libpage-meta dl-status">${escapeHtml(jobStatusText(job))}</div>
-      <div class="fs-xs fg-3 libpage-meta">${escapeHtml(origin)}${target} · ${escapeHtml(new Date(job.created_at).toLocaleString())}</div>
+      <div class="fs-xs fg-3 libpage-meta">${escapeHtml(origin)}${target} · ${escapeHtml(new Date(job.created_at).toLocaleString(dateLocale()))}</div>
     </div>
     <span class="badge badge-subtle ${theme} libpage-badge">${escapeHtml(badgeLabel(job.status, label))}</span>
     ${action}
@@ -205,7 +206,7 @@ async function loadPlaylists() {
   try {
     const { playlists } = await api<PlaylistListResponse>('GET', '/api/playlists');
     const opts = [`<option value="">${escapeHtml(t('jobs.libraryOnly', 'The library only'))}</option>`].concat((playlists || []).map((p) =>
-      `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name || p.id)}${p.visibility === 'private' ? ' (private)' : ''}</option>`));
+      `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name || p.id)}${p.visibility === 'private' ? ` (${escapeHtml(t('landing.private', 'Private'))})` : ''}</option>`));
     select.innerHTML = opts.join('');
     const want = keep || state.playlistId || '';
     if ([...select.options].some((o) => o.value === want)) select.value = want;
@@ -242,10 +243,11 @@ export function handleJobUpdate(payload: Partial<JobsUpdatePayload> | null | und
   const shown = notifyChange({ job, workers: dl.workers });
   if (before !== job.status && !dl.visible && !shown) {
     const name = job.title || job.input;
-    if (job.status === 'done' && job.replace) showToast(`Replaced the audio of “${job.replace.title || name}”`, 'success');
-    else if (job.status === 'failed' && job.replace) showToast(`Could not replace “${job.replace.title || name}”: ${job.error_message || job.error_code || 'failed'}`, 'error');
-    else if (job.status === 'done' && job.source === 'web') showToast(`Downloaded “${name}”${job.playlist_name ? ` — added to ${job.playlist_name}` : ''}`, 'success');
-    else if (job.status === 'failed') showToast(`Could not download “${name}”: ${job.error_message || job.error_code || 'failed'}`, 'error');
+    const failure = job.error_message || job.error_code || t('jobs.badge.failed', 'failed');
+    if (job.status === 'done' && job.replace) showToast(tf('jobs.toastReplaced', 'Replaced the audio of “{title}”', { title: job.replace.title || name }), 'success');
+    else if (job.status === 'failed' && job.replace) showToast(tf('jobs.toastReplaceFailed', 'Could not replace “{title}”: {error}', { title: job.replace.title || name, error: failure }), 'error');
+    else if (job.status === 'done' && job.source === 'web') showToast(`${tf('jobs.toastDownloaded', 'Downloaded “{title}”', { title: name })}${job.playlist_name ? ` · ${tf('jobs.addedTo', 'added to {playlist}', { playlist: job.playlist_name })}` : ''}`, 'success');
+    else if (job.status === 'failed') showToast(tf('jobs.toastFailed', 'Could not download “{title}”: {error}', { title: name, error: failure }), 'error');
   }
 }
 
@@ -296,7 +298,8 @@ export function setupDownloads(): void {
         else if (waiting) showToast(tf('pick.queuedManyWaiting', '{count} downloads queued. They start when a downloader comes online', { count: created.length }), 'info');
         else showToast(tf('pick.queuedMany', '{count} downloads queued', { count: created.length }), 'info');
       } else if (existing.length === 1) {
-        showToast(`“${existing[0].title}” is already in the library${data.added_to_playlist ? ' — added to the playlist' : ''}`, 'info');
+        showToast(data.added_to_playlist ? tf('jobs.alreadyAndAdded', '“{title}” is already in the library and was added to the playlist', { title: existing[0].title })
+          : tf('jobs.alreadyInLibrary', '“{title}” is already in the library', { title: existing[0].title }), 'info');
       } else if (existing.length) {
         showToast(tf('pick.allInLibrary', 'All {count} are already in the library', { count: existing.length }) + (data.added_to_playlist ? ` — ${tf('pick.addedToPlaylist', '{count} added to the playlist', { count: data.added_to_playlist as number })}` : ''), 'info');
       }

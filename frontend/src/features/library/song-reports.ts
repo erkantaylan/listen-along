@@ -9,7 +9,8 @@
 //   opens a popover with the report count, reasons and reporters.
 // - songMenuItems(): the menu items for one song. Add new song actions here.
 // - bindSongMenu(): context menu on rows of a list.
-import { navigateTo, showToast, t, copyToClipboard } from '../../shared/ui.ts';
+import { relativeTime } from '../../shared/relative-time.ts';
+import { navigateTo, showToast, t, copyToClipboard, tf } from '../../shared/ui.ts';
 import { coverHtml } from '../../shared/covers.ts';
 import { artistPath } from '../../router.ts';
 import { player } from '../../player/player.ts';
@@ -62,7 +63,13 @@ export interface ReportDialogOptions {
 type ReportDialog = HTMLDivElement & { _returnFocus?: HTMLElement | null };
 
 const MAX_REASON = 200;
-const PRESET_REASONS = ['Wrong song', 'Bad audio', 'Cut off', 'Too quiet / too loud'];
+// Stored in English whoever picks them, shown in the reader's language.
+const PRESET_REASONS: readonly [reason: string, key: string][] = [
+  ['Wrong song', 'wrongSong'], ['Bad audio', 'badAudio'], ['Cut off', 'cutOff'], ['Too quiet / too loud', 'loudness'],
+];
+const presetText = ([reason, key]: readonly [string, string]): string => t(`reports.reason.${key}`, reason);
+const shownReason = (reason: string): string => { const p = PRESET_REASONS.find(([r]) => r === reason); return p ? presetText(p) : reason; };
+const storedReason = (text: string): string => PRESET_REASONS.find((p) => presetText(p) === text)?.[0] ?? text;
 
 const store: {
   byId: Map<string, LibrarySong>;
@@ -173,30 +180,22 @@ export async function resolveSongId({ songId, url }: SongRef = {}): Promise<stri
   return id;
 }
 
-function relative(value: string): string {
-  const ts = Date.parse(value);
-  if (!Number.isFinite(ts)) return '';
-  const s = Math.max(0, (Date.now() - ts) / 1000);
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  if (s < 86400 * 30) return `${Math.floor(s / 86400)}d ago`;
-  return new Date(ts).toLocaleDateString();
-}
+const relative = (value: string): string => relativeTime(Date.parse(value));
+const reporter = (r: SongReport): string => (r.mine ? t('social.you', 'you') : r.reported_by);
 
 // What a report says: its reason, or that the player filed it by itself.
 function reasonText(r: SongReport): string {
   if (r.auto) return t('reports.autoReason', 'Failed to play (reported automatically)');
-  return r.reason || 'No reason given';
+  return r.reason ? shownReason(r.reason) : t('reports.noReason', 'No reason given');
 }
 
-/** One line per report: "“wrong song” — Ayşe, 2h ago". */
+/** One line per report: "“Wrong song” · Ayşe, 2h ago". */
 export function reportLines(reports: SongReport[] | null | undefined): string[] {
-  return (reports || []).map((r) => `${r.reason && !r.auto ? `“${r.reason}”` : reasonText(r)} — ${r.mine ? 'you' : r.reported_by}, ${relative(r.updated_at || r.created_at)}`);
+  return (reports || []).map((r) => `${r.reason && !r.auto ? `“${shownReason(r.reason)}”` : reasonText(r)} · ${reporter(r)}, ${relative(r.updated_at || r.created_at)}`);
 }
 
 function reportSummary(n: number): string {
-  return `Needs replacement — marked as broken by ${n} ${n === 1 ? 'person' : 'people'}`;
+  return n === 1 ? t('reports.summaryOne', 'Needs replacement: marked as broken by 1 person') : tf('reports.summaryMany', 'Needs replacement: marked as broken by {count} people', { count: n });
 }
 
 const WARN_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>';
@@ -208,7 +207,7 @@ const WARN_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="tru
  */
 export function reportIconHtml(reports: SongReport[] | null | undefined): string {
   if (!reports || !reports.length) return '';
-  const label = `${reportSummary(reports.length)}. Show details`;
+  const label = `${reportSummary(reports.length)}. ${t('reports.showDetails', 'Show details')}`;
   return `<button type="button" class="btn-text theme-warning btn-icon btn-xs song-broken-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="${escapeHtml(label)}" title="${escapeHtml(reportSummary(reports.length))}">${WARN_ICON}</button>`;
 }
 
@@ -217,10 +216,10 @@ export function openReportPopover(anchor: HTMLElement, reports: SongReport[] | n
   if (!reports || !reports.length) return;
   if (isContextMenuOpen() && anchor.getAttribute('aria-expanded') === 'true') { closeContextMenu(); return; }
   const n = reports.length;
-  const items: MenuItem[] = [{ header: `Needs replacement · ${n} ${n === 1 ? 'report' : 'reports'}` }];
+  const items: MenuItem[] = [{ header: n === 1 ? t('reports.headOne', 'Needs replacement · 1 report') : tf('reports.headMany', 'Needs replacement · {count} reports', { count: n }) }];
   for (const r of reports) {
     items.push({ text: reasonText(r) });
-    items.push({ text: `${r.mine ? 'you' : r.reported_by}, ${relative(r.updated_at || r.created_at)}`, muted: true });
+    items.push({ text: `${reporter(r)}, ${relative(r.updated_at || r.created_at)}`, muted: true });
   }
   openContextMenu({ anchor }, items, { kind: 'popover', label: reportSummary(n), trigger: anchor });
 }
@@ -257,10 +256,10 @@ export async function unmarkBroken(songId: string): Promise<void> {
     const res = await fetch(`/api/library/${encodeURIComponent(songId)}/report`, { method: 'DELETE', credentials: 'same-origin' });
     const data = await res.json().catch(() => ({})) as Partial<ApiError>;
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-    showToast('Unmarked: no longer reported by you', 'success');
+    showToast(t('reports.unmarked', 'Unmarked: no longer reported by you'), 'success');
     loadReports();
   } catch (err) {
-    showToast(`Could not unmark: ${(err as Error).message}`, 'error');
+    showToast(tf('reports.unmarkFailed', 'Could not unmark: {error}', { error: (err as Error).message }), 'error');
   }
 }
 
@@ -290,24 +289,24 @@ export function openReportDialog({ songId, title, artist, current = null, return
   const editing = !!current;
   dialog.innerHTML = `<form class="card app-modal-card report-form" novalidate>
     <div class="card-header d-flex flex-row align-items-center justify-content-between gap-2">
-      <h2 id="report-title" class="h6 mb-0 text-truncate">${editing ? 'Edit your report' : 'Mark as broken'}</h2>
-      <button class="btn-text theme-secondary btn-icon btn-sm report-close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+      <h2 id="report-title" class="h6 mb-0 text-truncate">${escapeHtml(editing ? t('reports.editTitle', 'Edit your report') : t('songMenu.markBroken', 'Mark as broken'))}</h2>
+      <button class="btn-text theme-secondary btn-icon btn-sm report-close" type="button" aria-label="${escapeHtml(t('common.close', 'Close'))}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
     </div>
     <div class="card-body vstack gap-4">
-      <p class="fs-sm fg-3 mb-0"><span class="fg-2">${escapeHtml(title || 'This song')}${artist ? ` — ${escapeHtml(artist)}` : ''}</span> gets a warning icon for everyone until someone replaces its audio.</p>
+      <p class="fs-sm fg-3 mb-0"><span class="fg-2">${escapeHtml([title || t('library.unknownSong', 'Unknown song'), artist].filter(Boolean).join(' · '))}</span>. ${escapeHtml(t('reports.explain', 'It gets a warning icon for everyone until someone replaces its audio.'))}</p>
       <div>
-        <div class="form-label" id="report-presets-label">What is wrong? <span class="fg-3">(optional)</span></div>
+        <div class="form-label" id="report-presets-label">${escapeHtml(t('reports.whatIsWrong', 'What is wrong?'))} <span class="fg-3">${escapeHtml(t('common.optional', '(optional)'))}</span></div>
         <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-labelledby="report-presets-label">
-          ${PRESET_REASONS.map((r) => `<button type="button" class="btn btn-sm report-preset" data-reason="${escapeHtml(r)}">${escapeHtml(r)}</button>`).join('')}
+          ${PRESET_REASONS.map((p) => `<button type="button" class="btn btn-sm report-preset" data-reason="${escapeHtml(presetText(p))}">${escapeHtml(presetText(p))}</button>`).join('')}
         </div>
-        <input class="form-control" id="report-reason" maxlength="${MAX_REASON}" autocomplete="off" placeholder="Or describe it…" aria-label="Reason" aria-describedby="report-count" value="${escapeHtml(current && current.reason ? current.reason : '')}">
+        <input class="form-control" id="report-reason" maxlength="${MAX_REASON}" autocomplete="off" placeholder="${escapeHtml(t('reports.describe', 'Or describe it…'))}" aria-label="${escapeHtml(t('reports.reasonLabel', 'Reason'))}" aria-describedby="report-count" value="${escapeHtml(current && current.reason ? shownReason(current.reason) : '')}">
         <div class="fs-xs fg-4 text-end mt-1" id="report-count"></div>
       </div>
       <div class="alert theme-danger fs-sm mb-0 report-error" role="alert" hidden></div>
     </div>
     <div class="card-footer d-flex justify-content-end gap-2">
-      <button class="btn report-cancel" type="button">Cancel</button>
-      <button class="btn-solid theme-primary report-submit" type="submit">${editing ? 'Update' : 'Mark as broken'}</button>
+      <button class="btn report-cancel" type="button">${escapeHtml(t('landing.cancel', 'Cancel'))}</button>
+      <button class="btn-solid theme-primary report-submit" type="submit">${escapeHtml(editing ? t('reports.update', 'Update') : t('songMenu.markBroken', 'Mark as broken'))}</button>
     </div>
   </form>`;
   document.body.appendChild(dialog);
@@ -339,12 +338,12 @@ export function openReportDialog({ songId, title, artist, current = null, return
     const submit = dialog.querySelector('.report-submit') as HTMLButtonElement;
     submit.disabled = true;
     try {
-      await sendReport(songId, input.value.trim());
+      await sendReport(songId, storedReason(input.value.trim()));
       closeReportDialog();
-      showToast(editing ? 'Report updated' : `Marked “${title || 'song'}” as broken`, 'success');
+      showToast(editing ? t('reports.updated', 'Report updated') : tf('reports.marked', 'Marked “{title}” as broken', { title: title || t('library.unknownSong', 'Unknown song') }), 'success');
       loadReports();
     } catch (ex) {
-      err.textContent = `Could not mark it: ${(ex as Error).message}`;
+      err.textContent = tf('reports.markFailed', 'Could not mark it: {error}', { error: (ex as Error).message });
       err.hidden = false;
       submit.disabled = false;
     }
@@ -458,7 +457,7 @@ export async function songMenuItems(song: MenuSong, { returnFocus = null }: { re
       return [{
         label: t('songMenu.markBroken', 'Mark as broken'),
         icon: ICONS.broken,
-        description: reports.length ? `Already reported by ${reports.length} ${reports.length === 1 ? 'person' : 'people'}` : undefined,
+        description: !reports.length ? undefined : reports.length === 1 ? t('songMenu.reportedByOne', 'Already reported by 1 person') : tf('songMenu.reportedByMany', 'Already reported by {count} people', { count: reports.length }),
         onSelect: () => openReportDialog(target),
       }];
     },
@@ -487,7 +486,7 @@ export function bindSongMenu(root: HTMLElement | null, rowSelector: string, desc
   bindContextMenu(root, {
     rowSelector,
     triggerSelector: '.song-menu-btn',
-    label: (row) => { const d = describe(row); return d && d.title ? `Actions for ${d.title}` : 'Song actions'; },
+    label: (row) => { const d = describe(row); return d && d.title ? tf('songMenu.actionsFor', 'Actions for {title}', { title: d.title }) : t('songMenu.actions', 'Song actions'); },
     getItems: (row) => {
       const d = describe(row);
       return d ? songMenuItems(d, { returnFocus: row.querySelector<HTMLElement>('.song-menu-btn') || row }) : null;
@@ -497,5 +496,5 @@ export function bindSongMenu(root: HTMLElement | null, rowSelector: string, desc
 
 /** The visible "⋮" button that opens a row's menu (keyboard / touch). */
 export function songMenuButtonHtml(title: string | null | undefined, extraClass = ''): string {
-  return `<button class="btn-text theme-secondary btn-icon btn-sm song-menu-btn${extraClass ? ` ${extraClass}` : ''}" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="More actions for ${escapeHtml(title || 'this song')}" title="More actions"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg></button>`;
+  return `<button class="btn-text theme-secondary btn-icon btn-sm song-menu-btn${extraClass ? ` ${extraClass}` : ''}" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="${escapeHtml(tf('songMenu.moreFor', 'More actions for {title}', { title: title || t('songMenu.thisSong', 'this song') }))}" title="${escapeHtml(t('songMenu.more', 'More actions'))}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg></button>`;
 }

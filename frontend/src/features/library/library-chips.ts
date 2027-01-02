@@ -77,11 +77,13 @@ function render(): void {
   setChipCount('broken', reportedCount());
 }
 
+const FADE = 24;
 function revealChip(row: HTMLElement): void {
   const on = row.querySelector<HTMLElement>('[aria-current="page"]');
   if (!on) return;
   const left = on.offsetLeft - row.offsetLeft;
-  if (left < row.scrollLeft || left + on.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = left - 24;
+  // Clear of the fade at either end.
+  if (left < row.scrollLeft + FADE || left + on.offsetWidth > row.scrollLeft + row.clientWidth - FADE) row.scrollLeft = left - FADE;
 }
 
 /** The fade at a cut end of a row of chips. */

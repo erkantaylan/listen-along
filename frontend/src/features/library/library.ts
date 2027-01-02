@@ -3,6 +3,7 @@
 // broken. The list is windowed and loads 100 songs at a time as it is scrolled;
 // playing a row plays the whole result, started with what is here and completed
 // while it plays.
+import { relativeTime } from '../../shared/relative-time.ts';
 import { state } from '../../shared/state.ts';
 import { escapeHtml, navigateTo, showToast, notifyViewChange, t } from '../../shared/ui.ts';
 import { byId, maybeById } from '../../shared/dom.ts';
@@ -127,6 +128,7 @@ async function playFrom(index: number): Promise<void> {
   const here = lib.songs.filter((s): s is LibrarySong => !!s);
   player.playFrom({ type: 'library' }, here.map(libraryTrack), here.indexOf(song));
   const seq = ++fillSeq;
+  const started = player.queue;
   if (here.length >= lib.total) return;
   const params = songParams();
   const all: LibrarySong[] = [];
@@ -139,19 +141,8 @@ async function playFrom(index: number): Promise<void> {
     }
   } catch { return; } // what was loaded plays on
   // Another list (or another search of this one) plays by now.
-  if (seq !== fillSeq || player.context?.type !== 'library') return;
+  if (seq !== fillSeq || player.queue !== started || player.context?.type !== 'library') return;
   player.replaceQueue({ type: 'library' }, all.map(libraryTrack));
-}
-
-function relativeDate(value: string | number): string {
-  const ts = typeof value === 'number' ? value : Date.parse(value);
-  if (!Number.isFinite(ts)) return '';
-  const s = Math.max(0, (Date.now() - ts) / 1000);
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  if (s < 86400 * 30) return `${Math.floor(s / 86400)}d ago`;
-  return new Date(ts).toLocaleDateString();
 }
 
 function thumbHtml(youtubeId: string | null, artist?: string | null): string {
@@ -445,7 +436,7 @@ async function loadRequests(): Promise<void> {
         <div class="libpage-info min-w-0">
           <div class="text-truncate libpage-title" title="${escapeHtml(title)}">${link ? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(title)}</a>` : escapeHtml(title)}</div>
           <div class="fs-sm fg-3 text-truncate libpage-sub">${sub}</div>
-          <div class="fs-sm fg-3 libpage-meta">${escapeHtml(tf('library.requestedBy', 'asked for by {name}', { name: r.requested_by }))} · ${relativeDate(r.created_at)}</div>
+          <div class="fs-sm fg-3 libpage-meta">${escapeHtml(tf('library.requestedBy', 'asked for by {name}', { name: r.requested_by }))} · ${escapeHtml(relativeTime(Date.parse(r.created_at)))}</div>
         </div>
         ${statusBadge(r.status)}
       </li>`;

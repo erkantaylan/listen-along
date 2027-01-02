@@ -50,7 +50,12 @@
     "notFound": "Playlist not found",
     "addSongs": "Add songs",
     "kindPublic": "Public playlist",
-    "kindPrivate": "Private playlist"
+    "kindPrivate": "Private playlist",
+    "createdPrivate": "Private playlist created. Only you can see it.",
+    "createdPublic": "Playlist created! Share the link to invite friends.",
+    "renamed": "Playlist renamed to “{name}”",
+    "unavailable": "This playlist is no longer available.",
+    "joined": "{name} joined"
   },
   "player": {
     "noTrackPlaying": "No track playing",
@@ -76,7 +81,9 @@
     "seek": "Seek",
     "volume": "Volume",
     "playingFrom": "Playing from",
-    "resume": "Resume {name}"
+    "resume": "Resume {name}",
+    "enableAudio": "Tap to enable audio",
+    "playFailed": "Could not play audio. Try again."
   },
   "playbackMode": {
     "replayAll": "Replay list",
@@ -147,7 +154,9 @@
     "nothing": "Nothing queued. Use “Add to queue” on any song.",
     "leaderChooses": "{name} chooses what plays.",
     "notWhileFollowing": "Not while listening along",
-    "removeFromQueueNamed": "Remove {title} from the queue"
+    "removeFromQueueNamed": "Remove {title} from the queue",
+    "startsAgain": "Then it starts again from the top",
+    "moreListeners": "{count} more"
   },
   "dashboard": {
     "diskUsage": "Disk usage",
@@ -240,7 +249,8 @@
     "olderHint": "Scroll up for older messages",
     "sendFailed": "Could not send the message",
     "placeholder": "Message everyone",
-    "send": "Send"
+    "send": "Send",
+    "deleteFailed": "Could not delete the message"
   },
   "listen": {
     "listenAlong": "Listen along",
@@ -339,7 +349,14 @@
     "goToAlbum": "Go to album",
     "markBroken": "Mark as broken",
     "editReport": "Edit broken report…",
-    "unmarkBroken": "Unmark broken"
+    "unmarkBroken": "Unmark broken",
+    "actionsFor": "Actions for {title}",
+    "actions": "Song actions",
+    "more": "More actions",
+    "moreFor": "More actions for {title}",
+    "thisSong": "this song",
+    "reportedByOne": "Already reported by 1 person",
+    "reportedByMany": "Already reported by {count} people"
   },
   "radio": {
     "title": "Radio",
@@ -387,7 +404,23 @@
   },
   "tokens": {
     "introBefore": "A token lets the",
-    "introAfter": "command-line tool and its downloaders (la worker) use the library as you. Uploads are credited to your name. Make one per computer and revoke it when you stop using it."
+    "introAfter": "command-line tool and its downloaders (la worker) use the library as you. Uploads are credited to your name. Make one per computer and revoke it when you stop using it.",
+    "label": "Token label",
+    "placeholder": "Label, e.g. Desktop",
+    "newToken": "New token",
+    "copyNow": "Copy it now: it is shown only once.",
+    "setUp": "Set up the CLI:",
+    "none": "No tokens yet.",
+    "created": "created {when}",
+    "lastUsed": "last used {when}",
+    "neverUsed": "never used",
+    "revoke": "Revoke",
+    "optionalWorker": "optional: be a downloader for everyone's requests",
+    "createFailed": "Could not create token: {error}",
+    "selectAndCopy": "Select the token and copy it",
+    "confirmRevoke": "Revoke the token “{label}”? The CLI using it stops working.",
+    "revoked": "Token revoked",
+    "revokeFailed": "Could not revoke: {error}"
   },
   "artists": {
     "title": "Artists",
@@ -523,7 +556,30 @@
     "undo": "Undo"
   },
   "reports": {
-    "autoReason": "Failed to play (reported automatically)"
+    "autoReason": "Failed to play (reported automatically)",
+    "reason": {
+      "wrongSong": "Wrong song",
+      "badAudio": "Bad audio",
+      "cutOff": "Cut off",
+      "loudness": "Too quiet / too loud"
+    },
+    "noReason": "No reason given",
+    "summaryOne": "Needs replacement: marked as broken by 1 person",
+    "summaryMany": "Needs replacement: marked as broken by {count} people",
+    "showDetails": "Show details",
+    "headOne": "Needs replacement · 1 report",
+    "headMany": "Needs replacement · {count} reports",
+    "unmarked": "Unmarked: no longer reported by you",
+    "unmarkFailed": "Could not unmark: {error}",
+    "editTitle": "Edit your report",
+    "explain": "It gets a warning icon for everyone until someone replaces its audio.",
+    "whatIsWrong": "What is wrong?",
+    "describe": "Or describe it…",
+    "reasonLabel": "Reason",
+    "update": "Update",
+    "updated": "Report updated",
+    "marked": "Marked “{title}” as broken",
+    "markFailed": "Could not mark it: {error}"
   },
   "search": {
     "title": "Search",
@@ -621,7 +677,9 @@
       "failed": "Sign-in did not work. Please try again.",
       "unavailable": "The sign-in service cannot be reached right now. Please try again in a moment.",
       "linkConflict": "Your sign-in could not be linked to an account here. Please contact the administrator."
-    }
+    },
+    "subtitle": "Sign in to listen with friends",
+    "footer": "Listen to music with friends, in sync."
   },
   "folders": {
     "heading": "Folders",
@@ -787,7 +845,8 @@
     "tabUploaded": "Uploaded",
     "tabAsked": "Asked for",
     "tabFulfilled": "Fulfilled",
-    "tabWorkers": "Downloaders"
+    "tabWorkers": "Downloaders",
+    "avatar": "Avatar {emoji}"
   },
   "jobs": {
     "empty": "Nothing yet. Downloads you start here, and songs you ask for in a playlist, show here.",
@@ -821,6 +880,124 @@
       "done": "done",
       "failed": "failed",
       "cancelled": "cancelled"
-    }
+    },
+    "toastReplaced": "Replaced the audio of “{title}”",
+    "toastReplaceFailed": "Could not replace “{title}”: {error}",
+    "toastDownloaded": "Downloaded “{title}”",
+    "toastFailed": "Could not download “{title}”: {error}",
+    "alreadyInLibrary": "“{title}” is already in the library",
+    "alreadyAndAdded": "“{title}” is already in the library and was added to the playlist"
+  },
+  "time": {
+    "justNow": "just now",
+    "minutesAgo": "{n}m ago",
+    "hoursAgo": "{n}h ago",
+    "daysAgo": "{n}d ago"
+  },
+  "common": {
+    "close": "Close",
+    "back": "Back",
+    "actions": "Actions",
+    "optional": "(optional)",
+    "save": "Save",
+    "copy": "Copy",
+    "copied": "Copied",
+    "done": "Done",
+    "previous": "Previous",
+    "next": "Next",
+    "unknown": "Unknown"
+  },
+  "replace": {
+    "openFailed": "Could not open the song: {error}",
+    "explain": "Changes apply for everyone and are logged; a replaced file cannot be brought back.",
+    "markedBroken": "Marked as broken",
+    "fieldTitle": "Title",
+    "fieldArtist": "Artist",
+    "fieldAlbum": "Album",
+    "fieldLink": "YouTube or source link",
+    "openLink": "Open the current link in a new tab",
+    "fieldFile": "Audio file",
+    "fileKinds": "(optional, .m4a AAC or .opus)",
+    "fileHint": "A file is used at once, instead of downloading the link; the link then only says where it came from.",
+    "replace": "Replace",
+    "fromLink": "Replace from link",
+    "fileWins": "The file is used; this link only says where it came from.",
+    "sameVideo": "That is the video this song already uses, so there is nothing to replace.",
+    "lookingUp": "Looking up the video…",
+    "lengthUnknown": "length unknown",
+    "keeps": "The song keeps its title, artist and album above.",
+    "differs": "This video is {video}, the song is {song}. That changes the song for everyone, and it cannot be undone.",
+    "lookupFailed": "Could not look up this video. You can still replace from it; if the downloader cannot get it, nothing changes.",
+    "inProgress": "A replacement is already in progress for this song.",
+    "someoneElse": "Someone is already replacing this song from a link.",
+    "canUpload": "You can still upload a file instead.",
+    "progress": "Upload progress",
+    "stopWaiting": "Stop waiting",
+    "onlyYoutube": "Only a YouTube video can be downloaded. To keep this link as a label, choose a file.",
+    "songGone": "This song is no longer in the library.",
+    "finished": "Replaced. Every playlist with this song now plays the new audio.",
+    "saved": "Saved “{title}”",
+    "badFile": "Only .m4a (AAC) and .opus (Opus) files are accepted.",
+    "badLink": "The source link must start with http:// or https://",
+    "uploading": "Uploading…",
+    "queuing": "Queuing…",
+    "saving": "Saving…",
+    "saveFailed": "Could not save: {error}",
+    "replaceFailed": "Could not replace: {error}"
+  },
+  "profileActivity": {
+    "range": "{from}–{to} of {total}",
+    "viaWorker": "via your downloader {worker}",
+    "withCli": "uploaded with the CLI",
+    "noUploads": "Nothing yet. Songs you upload with the CLI, or your downloaders upload, show up here.",
+    "uploadedBy": "uploaded by {name}",
+    "byWorker": "by {worker}",
+    "fromReplace": "Replace from a link",
+    "fromBox": "Download box",
+    "noRequests": "Nothing yet. Songs you request in a playlist or download from the library show up here.",
+    "someone": "someone",
+    "onWorker": "on {worker}",
+    "noFulfilled": "Nothing yet. Run `la worker` to fetch songs people ask for.",
+    "jobsDoneOne": "1 job done",
+    "jobsDoneMany": "{count} jobs done",
+    "jobsFailed": "{count} failed",
+    "lastConnected": "last connected {when}",
+    "busy": "busy",
+    "online": "online",
+    "offline": "offline",
+    "noWorkers": "No downloaders yet. Create a CLI token above and run `la worker` on a computer at home.",
+    "sumUploadedOne": "1 song uploaded ({byWorkers} by your downloaders)",
+    "sumUploaded": "{count} songs uploaded ({byWorkers} by your downloaders)",
+    "sumAsked": "{asked} requested, {fulfilled} fulfilled",
+    "sumDownloads": "{count} downloads started",
+    "sumFulfilled": "{count} requests fulfilled by your downloaders",
+    "failed": "Could not load your activity: {error}",
+    "fulfilledHint": "Requests your downloaders fulfilled",
+    "workersHint": "Your downloaders (la worker)"
+  },
+  "pending": {
+    "checking": "Checking…",
+    "still": "Still waiting for approval",
+    "check": "Check status",
+    "deniedTitle": "Access denied",
+    "denied": "Your account was rejected by the administrator. Contact them for more information.",
+    "title": "Waiting for approval",
+    "message": "Your account is waiting for an administrator to approve it. You can use listen-along once it is approved.",
+    "openChat": "Open chat",
+    "unavailableTitle": "Access unavailable",
+    "unavailable": "This is a private application. If you believe you should have access, contact the administrator directly."
+  },
+  "share": {
+    "native": "Share…",
+    "copy": "Copy link",
+    "qr": "QR code for the playlist link",
+    "nativeTitle": "Listen to my playlist on listen-along",
+    "nativeText": "Listen to music together with me"
+  },
+  "saveFiles": {
+    "progress": "Downloading {done}/{total}: {title}",
+    "cancelled": "Download stopped. Songs saved: {count}",
+    "some": "Songs saved: {count}, failed: {failed}",
+    "done": "Songs saved to your device: {count}"
   }
 }

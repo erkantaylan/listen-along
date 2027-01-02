@@ -12,6 +12,7 @@
 //
 // This module also reports what this browser plays (player.ts events) as
 // presence:now-playing; the server keeps one entry per user.
+import { dateLocale } from '../../shared/relative-time.ts';
 import { formatMessageHtml, formatLastSeen, formatMessageTime, groupPeople, mergeMessages, escapeText } from './chat-format.ts';
 import { DOCK_MIN } from '../../shared/layout-rules.ts';
 import { setupPanelWidths } from '../../shared/panel-widths.ts';
@@ -20,6 +21,7 @@ import { storageGet, storageSet } from '../../shared/state.ts';
 import { navigateTo, showToast, t } from '../../shared/ui.ts';
 import { openContextMenu, closeContextMenu, updateContextMenu } from '../../shared/context-menu.ts';
 import { songParts } from '../queue/queue-format.ts';
+import { watchFade } from '../library/library-chips.ts';
 import { setupActivity, setActivityVisible } from './activity.ts';
 import { createQueueView, setupQueueCount } from '../../player/queue-panel.ts';
 import type { QueueView } from '../../player/queue-panel.ts';
@@ -268,7 +270,7 @@ function messageHtml(m: ChatMessage, prev: ChatMessage | undefined): string {
     ? `<button class="btn-text theme-danger btn-icon btn-xs chat-delete" type="button" data-delete-id="${m.id}" aria-label="${escapeText(t('chat.delete', 'Delete message'))}" title="${escapeText(t('chat.delete', 'Delete message'))}">${TRASH_SVG}</button>`
     : '';
   const time = new Date(m.createdAt);
-  const timeHtml = `<time class="fs-xs fg-4 chat-time" datetime="${time.toISOString()}" title="${escapeText(time.toLocaleString())}">${escapeText(formatMessageTime(m.createdAt))}</time>`;
+  const timeHtml = `<time class="fs-xs fg-4 chat-time" datetime="${time.toISOString()}" title="${escapeText(time.toLocaleString(dateLocale()))}">${escapeText(formatMessageTime(m.createdAt))}</time>`;
   const head = grouped ? '' : `<div class="d-flex align-items-baseline gap-2 min-w-0"><span class="fw-semibold text-truncate chat-author">${escapeText(m.authorName || 'User')}</span>${timeHtml}</div>`;
   return `<li class="chat-message${grouped ? ' is-grouped' : ''}${m.userId === S.me ? ' is-own' : ''}" data-id="${m.id}">`
     + (grouped ? '<span class="chat-avatar-spacer" aria-hidden="true"></span>' : avatarHtml(m, 'chat-avatar'))
@@ -347,7 +349,7 @@ async function sendMessage(e: Event): Promise<void> {
 async function deleteMessage(id: number): Promise<void> {
   if (!window.confirm(t('chat.confirmDelete', 'Delete this message for everyone?'))) return;
   const res = await ask('chat:delete', { id });
-  if (!res || res.error) showToast((res && res.error) || 'Could not delete', 'error');
+  if (!res || res.error) showToast((res && res.error) || t('chat.deleteFailed', 'Could not delete the message'), 'error');
 }
 
 // ---------------------------------------------------------------- people
@@ -698,6 +700,7 @@ export function setupSocial(socket: AppSocket, opts: SocialOptions = {}): void {
     document.querySelector<HTMLElement>(`[data-social-open="${shownTab()}"]`)?.focus();
   });
   for (const b of document.querySelectorAll<HTMLElement>('[data-social-open]')) b.addEventListener('click', () => openSocial(b.dataset.socialOpen as SocialTab));
+  watchFade(byId('social-tabs'));
   for (const b of document.querySelectorAll<HTMLElement>('#social-tabs [data-social-tab]')) b.addEventListener('click', () => setTab(b.dataset.socialTab as SocialTab));
   $('social-toggle')?.addEventListener('click', toggleSocial);
   byId('chat-form').addEventListener('submit', sendMessage);

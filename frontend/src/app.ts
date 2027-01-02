@@ -50,8 +50,12 @@ _setQueueFns(updateQueue, updateListeners);
 viewActivators.profile = () => { loadProfilePage(); };
 
 // Socket.IO Setup
+// Never giving up: a deploy may take longer than a few tries, and a tab that stopped
+// trying looks fine but hears of nothing until it is reloaded.
+const SOCKET_OPTIONS = { reconnection: true, reconnectionDelay: 1000, reconnectionDelayMax: 10000 };
+
 function setupSocket(): void {
-  const sock = io({ reconnection: true, reconnectionAttempts: 5, reconnectionDelay: 1000 });
+  const sock = io(SOCKET_OPTIONS);
   setSocket(sock);
   // Global chat + people panel, and now-playing reports from the player.
   setupSocial(sock, {
@@ -244,8 +248,8 @@ async function init(): Promise<void> {
     showPendingCard();
     const pendingTitle = document.querySelector('.pending-title');
     const pendingMsg = document.querySelector('.pending-message');
-    if (pendingTitle) pendingTitle.textContent = 'Access unavailable';
-    if (pendingMsg) pendingMsg.textContent = 'This is a private application. If you believe you should have access, contact the administrator directly.';
+    if (pendingTitle) pendingTitle.textContent = t('pending.unavailableTitle', 'Access unavailable');
+    if (pendingMsg) pendingMsg.textContent = t('pending.unavailable', 'This is a private application. If you believe you should have access, contact the administrator directly.');
     showView('login');
     return;
   }
@@ -261,7 +265,7 @@ function initPendingSocial(): void {
 }
 
 function initSocialOnly(opts: Partial<SocialOptions> = {}): void {
-  const sock = io({ reconnection: true, reconnectionAttempts: 5, reconnectionDelay: 1000 });
+  const sock = io(SOCKET_OPTIONS);
   setupSocial(sock, { name: auth.user && auth.user.name, emoji: auth.user && auth.user.emoji, ...opts });
   const sync = () => applySocialRoute(parseRoute(window.location.pathname).view === 'social');
   window.addEventListener('popstate', sync);
