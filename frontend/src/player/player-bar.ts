@@ -137,7 +137,7 @@ function refreshResume(empty: boolean): void {
   if (!btn) return;
   const last = empty && resume ? resume() : null;
   btn.hidden = !last;
-  if (!last) return;
+  if (!last) { btn.textContent = ''; btn.title = ''; return; }
   const text = tf('player.resume', 'Resume {name}', { name: last.name });
   btn.textContent = text;
   btn.title = text;
@@ -261,6 +261,8 @@ export function setupPlayerBarControls(): void {
   player.on('track', refreshPlayerBar);
   player.on('context', refreshPlayerBar);
   player.on('queue', refreshPlayerBar);
+  // Songs added to the queue with nothing loaded: Play has something to start.
+  player.on('upnext', () => { if (!player.track) refreshPlayerBar(); });
   onListenChange(refreshPlayerBar);
   $('listen-stop')?.addEventListener('click', () => stopListenAlong());
   // Right-click / long-press the current song, or its ⋮ button: the song menu.

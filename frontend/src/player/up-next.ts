@@ -145,6 +145,12 @@ export function move<T>(s: UpNext<T>, from: number, to: number): UpNext<T> {
   return { ...s, manual };
 }
 
+/** The same by song, for a drag: the list may have moved on meanwhile. A target that has played counts as the first place. */
+export function moveEntry<T>(s: UpNext<T>, uid: number, targetUid: number): UpNext<T> {
+  const placeOf = (id: number): number => s.manual.findIndex((e) => e.uid === id);
+  return move(s, placeOf(uid), Math.max(0, placeOf(targetUid)));
+}
+
 /** Take hand-added songs out. */
 export function remove<T>(s: UpNext<T>, uids: readonly number[]): UpNext<T> {
   const gone = new Set(uids);

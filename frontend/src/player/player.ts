@@ -33,7 +33,7 @@
 //   player.setStartAt(fn)                fn(track, position) -> where a song the listener starts begins (skip silence's lead-in)
 //   player.addNext(songs) / addLast(songs)  Play next / Add to queue -> undo(), or null while following someone
 //   player.upcoming()                    { manual, context, more }: what the queue shows
-//   player.moveManual(from, to) / removeManual(uids) / clearManual() / removeUpcoming(index)
+//   player.moveManual(from, to) / moveManualEntry(uid, targetUid) / removeManual(uids) / clearManual() / removeUpcoming(index)
 //   player.playManual(uid) / playUpcoming(index)   picked in the queue
 //   player.setShuffle(on)                the order changes, the song on air goes on
 //   player.fromQueue                     a hand-added song is playing (its context is nobody's business)
@@ -318,6 +318,7 @@ export const player = {
     return () => setUp(upNext.remove(up, uids));
   },
   moveManual(from: number, to: number): void { setUp(upNext.move(up, from, to)); },
+  moveManualEntry(uid: number, targetUid: number): void { setUp(upNext.moveEntry(up, uid, targetUid)); },
   removeManual(uids: readonly number[]): void { setUp(upNext.remove(up, uids)); },
   clearManual(): void { setUp({ ...up, manual: [] }); },
   removeUpcoming(index: number): void { setUp(upNext.removeUpcoming(up, index)); },
@@ -328,6 +329,9 @@ export const player = {
     if (on === up.shuffled || (on && !shuffles())) return;
     setUp(upNext.setShuffle(up, queue, on));
   },
+
+  /** The repeat mode (state.ts) changed: so did what follows the last song. */
+  repeatChanged(): void { emit('upnext', null); },
 
   /** Go where a step of up-next.ts says. false: it had nowhere to go. */
   take(step: Step<Track> | null): boolean {

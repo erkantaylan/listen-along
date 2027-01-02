@@ -19,6 +19,16 @@ const walk = (s: UpNext<S>, opts: q.StepOptions<S> = {}, max = 20): string => {
 };
 
 describe('up-next: adding by hand', () => {
+  it('a drag moves the songs it was over, whatever the list did meanwhile', () => {
+    let s = q.add(start('abc'), list('vwxyz')).state;
+    const uid = Object.fromEntries(s.manual.map((e) => [e.song.id, e.uid]));
+    assert.equal(manual(q.moveEntry(s, uid.x, uid.z)), 'vwyzx');
+    s = step(q.next(s)).state; // v plays during the drag
+    assert.equal(manual(q.moveEntry(s, uid.x, uid.z)), 'wyzx');
+    assert.equal(manual(q.moveEntry(s, uid.x, uid.v)), 'xwyz'); // its target has gone: the first place
+    assert.equal(q.moveEntry(s, uid.v, uid.z), s); // it has gone itself
+  });
+
   it('Play next goes first, Add to queue last; the same song may be there twice', () => {
     let s = start('abc');
     s = q.add(s, [song('x')]).state;

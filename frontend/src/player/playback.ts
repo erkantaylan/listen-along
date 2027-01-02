@@ -71,6 +71,7 @@ export function cycleRepeatMode(): void {
   const newRepeat = cycle[state.repeatMode] || 'off';
   state.repeatMode = newRepeat;
   storageSet(STORAGE_KEYS.REPEAT_MODE, newRepeat);
+  player.repeatChanged();
   updatePlaybackModeUI();
 }
 
@@ -82,9 +83,11 @@ export function toggleShuffle(): void {
   updatePlaybackModeUI();
 }
 
-// Full-player buttons. With nothing loaded, Play starts the playlist on screen.
+// Full-player buttons. With nothing loaded, Play starts the songs added by hand,
+// else the playlist on screen.
 export function togglePlayback(): void {
   if (player.track) { player.toggle(); return; }
+  if (player.upcoming(0).manual.length) { player.next(); return; }
   if (state.viewPlay) { state.viewPlay(); return; }
   if (state.playlistId && state.queue.length) player.playFrom(viewedContext(), viewedQueue(), 0);
 }

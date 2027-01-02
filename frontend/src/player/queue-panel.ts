@@ -13,6 +13,8 @@ import { bindDragReorder, isDragging } from '../features/queue/queue-edit.ts';
 import { onArtistIndex } from '../features/artists/artist-credit.ts';
 import { isUnplayable, onFailuresChange, unplayableBadgeHtml } from './playback-failures.ts';
 import { createVirtualList } from '../shared/virtual-list.ts';
+import { contextRepeat } from './player-queue.ts';
+import { state } from '../shared/state.ts';
 import type { ManualEntry } from './up-next.ts';
 import type { Track } from '../shared/types.ts';
 
@@ -96,7 +98,8 @@ export function createQueueView(scroller: HTMLElement, isVisible: () => boolean)
     rowSelector: '.queue-item[data-index]',
     handleSelector: '.queue-item-handle',
     scroller,
-    onDrop: (from, to) => player.moveManual(from, to),
+    // By song: one may have ended and left the list during the drag.
+    onDrop: (from, to) => player.moveManualEntry(manual[from].uid, manual[to].uid),
     onEnd: () => { if (waiting) { waiting = false; refresh(); } },
   });
 
@@ -144,6 +147,7 @@ export function createQueueView(scroller: HTMLElement, isVisible: () => boolean)
     if (leader) note = tf('queue.leaderChooses', '{name} chooses what plays.', { name: leader.name });
     else if (up.more) note = tf('queue.andMore', 'and {count} more', { count: numberText(up.more) });
     else if (radio) note = t('queue.newShuffle', 'A new shuffle follows');
+    else if (!context.length && player.queue.length && contextRepeat(state.repeatMode, player.context) === 'all') note = t('queue.startsAgain', 'Then it starts again from the top');
     else if (!manual.length && !context.length) note = t('queue.nothing', 'Nothing queued. Use “Add to queue” on any song.');
     $('note').textContent = note;
     $('note').hidden = !note;
