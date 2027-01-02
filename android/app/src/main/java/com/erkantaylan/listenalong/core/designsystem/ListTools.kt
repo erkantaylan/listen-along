@@ -1,5 +1,7 @@
 package com.erkantaylan.listenalong.core.designsystem
 
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -147,6 +149,32 @@ private fun SortSheet(sort: SortState, onDismiss: () -> Unit) {
                 },
             ) { close { if (!chosen || choice.directional) sort.onSort(choice.key) } }
         }
+    }
+}
+
+/**
+ * For a page that is search results: another [search] starts at the top, and
+ * stays there as its [results] come in. (A lazy list holds on to the row that
+ * was first, so an answer with new rows above it would open scrolled down.)
+ * Once the list was dragged it is left alone, also when coming back to it.
+ */
+@Composable
+fun ResultsFromTop(list: LazyListState, search: String, results: Any?, onDrag: () -> Unit) {
+    var shownFor by rememberSaveable { mutableStateOf(search) }
+    var moved by rememberSaveable { mutableStateOf(false) }
+    val dragged by list.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(dragged) {
+        if (dragged) {
+            moved = true
+            onDrag()
+        }
+    }
+    LaunchedEffect(search, results) {
+        if (search != shownFor) {
+            shownFor = search
+            moved = false
+        }
+        if (!moved) list.scrollToItem(0)
     }
 }
 

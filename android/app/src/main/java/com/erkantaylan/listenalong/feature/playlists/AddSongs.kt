@@ -1,5 +1,6 @@
 package com.erkantaylan.listenalong.feature.playlists
 
+import com.erkantaylan.listenalong.core.designsystem.ResultsFromTop
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -207,9 +208,8 @@ fun AddSongsScreen(viewModel: AddSongsViewModel, onBack: () -> Unit) {
         }
     }
     val list = rememberLazyListState()
-    LaunchedEffect(state.query) { list.scrollToItem(0) }
     // Dragging the list puts the keyboard away: there is a song to look for under it.
-    LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) keyboard?.hide() }
+    ResultsFromTop(list, search = state.query, results = state.results, onDrag = { keyboard?.hide() })
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {

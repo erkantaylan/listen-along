@@ -1,5 +1,6 @@
 package com.erkantaylan.listenalong.feature.search
 
+import com.erkantaylan.listenalong.core.designsystem.ResultsFromTop
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -89,9 +90,8 @@ fun SearchScreen(
             keyboard?.show()
         }
     }
-    LaunchedEffect(state.query, state.kind) { list.scrollToItem(0) }
-    // Scrolling puts the keyboard away: the results are under it.
-    LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) keyboard?.hide() }
+    // Dragging the list puts the keyboard away: the results are under it.
+    ResultsFromTop(list, search = state.query + "|" + state.kind, results = state.songs, onDrag = { keyboard?.hide() })
     // Back: the field first (words, then focus), then the tab.
     BackHandler(enabled = state.query.isNotEmpty()) { viewModel.onQueryChange(""); focusManager.clearFocus() }
 
