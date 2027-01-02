@@ -12,6 +12,17 @@ const listed = (): string[] => {
   return Array.isArray(list) ? list.filter((n): n is string => typeof n === 'string') : [];
 };
 
+// history.go() answers later: a second tap on ⌄ (or Escape again) before it does
+// would go back once more and leave the page itself.
+let going = false;
+let goingTimer: ReturnType<typeof setTimeout> | undefined;
+function settled(): void { going = false; clearTimeout(goingTimer); }
+function goBack(steps: number): void {
+  going = true;
+  goingTimer = setTimeout(settled, 1000); // no popstate came: do not stay shut
+  history.go(-steps);
+}
+
 export function registerOverlay(name: string, isOpen: () => boolean, setOpen: SetOpen): void {
   layers.set(name, { isOpen, setOpen });
 }
@@ -26,6 +37,7 @@ export function syncOverlays(): void {
 }
 
 export function openOverlay(name: string): void {
+  if (going) return;
   const names = listed();
   if (names.includes(name)) { syncOverlays(); return; }
   history.pushState({ ...(history.state || {}), overlays: [...names, name] }, '', window.location.href);
@@ -34,23 +46,25 @@ export function openOverlay(name: string): void {
 
 /** Close a layer (and whatever is over it), as Back would. */
 export function closeOverlay(name: string): void {
+  if (going) return;
   const names = listed();
   const at = names.indexOf(name);
-  if (at >= 0) history.go(at - names.length);
+  if (at >= 0) goBack(names.length - at);
   else layers.get(name)?.setOpen(false);
 }
 
 /** Leave every layer, then go on (navigate): the way back does not pass them again. */
 export function leaveOverlays(then: () => void): void {
+  if (going) return;
   const names = listed();
   if (!names.length) { then(); return; }
   window.addEventListener('popstate', () => setTimeout(then, 0), { once: true });
-  history.go(-names.length);
+  goBack(names.length);
 }
 
 /** Once at start-up: a reload opens the page itself, not the layer that was over it. */
 export function setupOverlays(): void {
   if (listed().length) history.replaceState({ ...history.state, overlays: undefined }, '');
-  window.addEventListener('popstate', syncOverlays);
+  window.addEventListener('popstate', () => { settled(); syncOverlays(); });
   document.addEventListener('app:viewchange', syncOverlays);
 }
