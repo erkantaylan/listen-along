@@ -1,5 +1,6 @@
 package com.erkantaylan.listenalong.feature.player
 
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -67,6 +68,13 @@ fun QueueSheet(now: NowPlaying, player: PlayerControls, actions: AppActions, onC
     var manual by remember { mutableStateOf(next.manual) }
     var moving by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(next.manual) { if (moving == null) manual = next.manual }
+    // What changed during the drag was not shown: catch up once the move has come back from the player.
+    LaunchedEffect(moving) {
+        if (moving == null) {
+            delay(400)
+            manual = player.upNext.value.manual
+        }
+    }
     val ids = remember(manual) { manual.mapTo(HashSet()) { it.entryId } }
     val reorder = rememberReorderState(
         list, isDraggable = { it is String && it in ids }, onStart = { moving = it },

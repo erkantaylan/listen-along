@@ -192,6 +192,11 @@ fun MiniPlayer(now: NowPlaying, player: PlayerControls, onOpen: () -> Unit, onMe
 
 /** A full-screen sheet that follows the finger down and closes past a quarter of the height (or on a flick). */
 internal class SheetDrag(private val scope: CoroutineScope, private val onClose: () -> Unit) {
+    private companion object {
+        /** Longer than the sheet takes to leave (AppUi); this scope ends with it. */
+        const val REOPENED_MS = 300L
+    }
+
     val offset = Animatable(0f)
     var height by mutableFloatStateOf(1f)
     private var closing = false
@@ -205,6 +210,12 @@ internal class SheetDrag(private val scope: CoroutineScope, private val onClose:
         if (offset.value > height / 4 || velocity > 2200f) {
             closing = true
             onClose()
+            // Opened again before it was gone: it is the same sheet, so it has to come back up.
+            scope.launch {
+                delay(REOPENED_MS)
+                offset.animateTo(0f, tween(200))
+                closing = false
+            }
         } else scope.launch { offset.animateTo(0f, tween(200)) }
     }
 

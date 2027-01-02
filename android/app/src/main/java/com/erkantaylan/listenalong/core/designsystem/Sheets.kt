@@ -89,10 +89,15 @@ fun AppSheet(
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    var closing by remember { mutableStateOf(false) }
     val close: (() -> Unit) -> Unit = { then ->
-        scope.launch { state.hide() }.invokeOnCompletion {
-            onDismiss()
-            then()
+        // A second tap while it slides away must not run the action again.
+        if (!closing) {
+            closing = true
+            scope.launch { state.hide() }.invokeOnCompletion {
+                onDismiss()
+                then()
+            }
         }
     }
     ModalBottomSheet(

@@ -155,7 +155,7 @@ fun HomeScreen(viewModel: HomeViewModel, actions: AppActions, signInNote: String
                         Shelf("Public playlists", "public") { items(state.others, key = { it.id }) { PlaylistCard(it, actions) } }
                     }
                 }
-                if (!state.online && state.tiles.isEmpty()) item(key = "nothing-offline") {
+                if (!state.online && state.yours.isEmpty() && state.others.isEmpty()) item(key = "nothing-offline") {
                     EmptyState("No playlist is downloaded.", "Songs you downloaded are in the Library.") {
                         SecondaryButton("Show downloads", { actions.openLibrary("downloads") }, tag = "show-downloads")
                     }
