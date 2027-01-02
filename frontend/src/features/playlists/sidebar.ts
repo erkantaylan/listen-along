@@ -102,7 +102,7 @@ function rowHtml(p: PlaylistSummary, currentId: string | null, nowId: string | n
 
 function groupHtml(key: PlaylistGroupKey, heading: string, rows: PlaylistSummary[], currentId: string | null, tree: SidebarTree<PlaylistSummary, PlaylistFolder>): string {
   const id = `plnav-group-${key}`;
-  return `<h3 id="${id}" class="fs-xs fw-semibold fg-3 text-uppercase people-heading">${escapeHtml(heading)}</h3>`
+  return `<h3 id="${id}" class="people-heading">${escapeHtml(heading)}</h3>`
     + listGroupHtml(`aria-labelledby="${id}"`, key, rows, currentId, tree);
 }
 
@@ -151,7 +151,7 @@ function folderHtml(node: FolderNode<PlaylistSummary, PlaylistFolder>, currentId
 function foldersHtml(nodes: FolderNode<PlaylistSummary, PlaylistFolder>[], currentId: string | null): string {
   const nowId = playingId();
   const rail = isRail();
-  return `<h3 id="plnav-group-folders" class="fs-xs fw-semibold fg-3 text-uppercase people-heading">${escapeHtml(t('folders.heading', 'Folders'))}</h3>`
+  return `<h3 id="plnav-group-folders" class="people-heading">${escapeHtml(t('folders.heading', 'Folders'))}</h3>`
     + `<ul class="list-group list-group-flush plnav-list plnav-folders" aria-labelledby="plnav-group-folders">${nodes.map((n) => folderHtml(n, currentId, nowId, rail)).join('')}</ul>`;
 }
 

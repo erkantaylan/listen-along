@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#2a2d31">
+  <meta name="theme-color" content="#110d0b">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -13,6 +13,7 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" href="/vendor/figtree-5.2.10/figtree-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/vendor/bootstrap-6.0.0-alpha.1/css/bootstrap.min.css">
   <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="/app.css">
@@ -927,9 +928,9 @@
           </button>
         </div>
         <div class="social-card-scroll people-scroll">
-          <h3 class="fs-xs fw-semibold fg-3 text-uppercase people-heading">Online — <span id="people-online-count">0</span></h3>
+          <h3 class="people-heading">Online · <span id="people-online-count">0</span></h3>
           <ul id="people-online" class="list-group list-group-flush people-list"></ul>
-          <h3 class="fs-xs fw-semibold fg-3 text-uppercase people-heading">Offline — <span id="people-offline-count">0</span></h3>
+          <h3 class="people-heading">Offline · <span id="people-offline-count">0</span></h3>
           <ul id="people-offline" class="list-group list-group-flush people-list"></ul>
         </div>
       </section>
@@ -1003,7 +1004,7 @@
             <button id="prev-btn" disabled class="btn-text theme-secondary btn-icon btn-control player-extra" type="button" aria-label="Previous" title="Previous" data-i18n-aria-label="player.previous">
               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
             </button>
-            <button id="play-btn" disabled class="btn-solid theme-primary btn-icon rounded-pill btn-play" type="button" aria-label="Play" data-i18n-aria-label="player.play">
+            <button id="play-btn" disabled class="btn-play" type="button" aria-label="Play" data-i18n-aria-label="player.play">
               <svg viewBox="0 0 24 24" fill="currentColor" id="play-icon" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
             </button>
             <button id="next-btn" disabled class="btn-text theme-secondary btn-icon btn-control" type="button" aria-label="Next" title="Next" data-i18n-aria-label="player.next">

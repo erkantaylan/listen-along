@@ -116,6 +116,37 @@ describe('frontend: the shell top bar and the playlist header', () => {
   });
 });
 
+// No accent edges: nothing in our CSS may put a bar on one side of anything.
+describe('frontend: no one-sided edges', () => {
+  const ALLOWED: string[] = [];
+  const edges = (css: string): string[] => {
+    const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    return [
+      ...(plain.match(/border-(left|inline-start|inline-end)(-width|-color|-style)?:[^;}]*/g) || []),
+      ...(plain.match(/box-shadow:[^;}]*\binset\b[^;}]*/g) || []),
+    ].map((d) => d.trim()).filter((d) => !/:\s*(0|none)$/.test(d));
+  };
+  for (const f of ['theme.css', 'app.css']) {
+    it(`${f} has no border-left, border-inline-start or inset shadow`, () => {
+      assert.deepEqual(edges(read(f)).filter((d) => !ALLOWED.includes(d)), []);
+    });
+  }
+  it('the check itself finds one', () => {
+    assert.deepEqual(edges('a { border-left: 3px solid red; } b { box-shadow: inset 2px 0 0 red; }'), ['border-left: 3px solid red', 'box-shadow: inset 2px 0 0 red']);
+  });
+});
+
+describe('frontend: the font', () => {
+  it('is self-hosted, with its licence', () => {
+    const css = read('theme.css');
+    const files = [...css.matchAll(/url\("(\/vendor\/figtree-[^"]+)"\)/g)].map((m) => m[1]);
+    assert.equal(files.length, 2);
+    for (const f of files) assert.ok(fs.existsSync(path.join(FRONTEND, f)), f);
+    assert.ok(fs.existsSync(path.join(FRONTEND, 'vendor/figtree-5.2.10/LICENSE')));
+    assert.doesNotMatch(css + read('app.css') + html, /fonts\.(googleapis|gstatic)\.com/);
+  });
+});
+
 describe('frontend: GitHub link in the sidebar', () => {
   const head = (() => {
     const start = html.indexOf('class="d-flex align-items-center gap-1 plnav-head"');

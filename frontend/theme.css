@@ -2,89 +2,120 @@
  *
  * Loaded by every page right after vendor/bootstrap-6.0.0-alpha.1/css/bootstrap.min.css.
  * Every page sets data-bs-theme="dark" on <html> statically; there is no light mode.
- * DESIGN.md is the reference for what lives here and how to use it.
+ * DESIGN.md is the reference: section 2 (colour, with every contrast ratio), 3
+ * (type), 4 (space, shape, motion), 5 (components).
  *
- * 1. Palette: overrides Bootstrap's root tokens. These are unlayered, like
- *    Bootstrap's own :root tokens, and win by coming later.
+ * 1. Font and palette: overrides Bootstrap's root tokens. These are unlayered,
+ *    like Bootstrap's own :root tokens, and win by coming later.
  * 2. Shared rules: in @layer custom, which Bootstrap orders after its
  *    components and before its utilities, so utility classes still win.
  */
 
-/* 1. Palette ---------------------------------------------------------------- */
+/* 1. Font and palette -------------------------------------------------------- */
+/* Figtree (SIL OFL 1.1, LICENSE next to the files), one variable file per range. */
+@font-face {
+  font-family: "Figtree";
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url("/vendor/figtree-5.2.10/figtree-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Figtree";
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url("/vendor/figtree-5.2.10/figtree-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /* Semantic tokens (--app-*) first, then Bootstrap's own tokens mapped onto
-   them. Contrast ratios for every pairing are listed in DESIGN.md
-   ("Palette"); re-check them there if you change a value. */
+   them. Contrast ratios for every pairing are in DESIGN.md section 2; re-check
+   them there if you change a value (and change Theme.kt with it). */
 :root,
 :host,
 [data-bs-theme="dark"] {
-  /* Elevation: page < surface < raised < overlay. Each step is lighter. */
-  --app-page-bg:  #1d1f22; /* behind everything */
-  --app-surface:  #2a2d31; /* cards, navbars, list groups, player bar, chat */
-  --app-raised:   #33373c; /* card headers, secondary buttons, hover-raised */
-  --app-overlay:  #3b4046; /* menus, popovers, modals, toasts */
-  --app-field-bg: #222528; /* inputs and selects: a slightly sunken well */
-  --app-backdrop: rgb(10 11 12 / 0.6); /* behind modals and drawers */
-  --app-hover:    #32363b; /* hover fill of rows, tiles, cards, nav items (= --bs-bg-1) */
-  --app-pressed:  #3a3e44; /* pressed fill; neutral selected (= --bs-bg-2) */
+  /* Surfaces, darkest to lightest: page < surface < raised < overlay. */
+  --app-page-bg:  #110d0b; /* behind everything; the whole page on phones */
+  --app-surface:  #1f1917; /* shell panels */
+  --app-raised:   #2a2220; /* player bar, tiles, cards in a page */
+  --app-overlay:  #352b28; /* menus, sheets, dialogs, toasts */
+  --app-field-bg: #191412; /* inputs: a slightly sunken well */
+  --app-backdrop: rgb(0 0 0 / 0.6); /* behind dialogs and sheets */
+  --app-hover:    #2b2320; /* row hover (= --bs-bg-1) */
+  --app-pressed:  #382e2a; /* row pressed, a lifted row (= --bs-bg-2) */
+  --app-overlay-hover: #43372f; /* hovered / pressed menu item */
 
-  /* App shell: the rounded panels (sidebar, page, chat column, player bar) float on
-     the page colour with this gap between them and around the edge. */
+  /* App shell: the rounded panels float on the page colour with this gap. */
   --app-gap: 0.5rem;
   --app-panel-radius: 0.75rem;
 
-  /* Placeholder covers: a playlist's initials on one of these (playlistCoverIndex
-     in playlist-filter.js picks it from the id). Each keeps --app-text >= 4.6:1. */
-  --app-cover-1: #49699a;
-  --app-cover-2: #795b9a;
-  --app-cover-3: #34716e;
-  --app-cover-4: #895e41;
-  --app-cover-5: #8a4d6b;
-  --app-cover-6: #4e713f;
+  /* Placeholder covers (playlistCoverIndex): --app-text on each >= 5.2:1. */
+  --app-cover-1: #8f4a30;
+  --app-cover-2: #6d4f94;
+  --app-cover-3: #2c6c6b;
+  --app-cover-4: #7a5b1e;
+  --app-cover-5: #8f4060;
+  --app-cover-6: #4b6936;
 
   /* Text */
-  --app-text:           #e8eaed; /* primary text */
-  --app-text-secondary: #c3c8ce; /* secondary text, icon buttons */
-  --app-text-muted:     #a4abb3; /* meta lines, hints, timestamps */
-  --app-text-faint:     #8f969e; /* placeholder icons, disabled labels */
+  --app-text:           #f6ede8;
+  --app-text-secondary: #d6c8c0; /* secondary text, icon buttons */
+  --app-text-muted:     #b3a39a; /* meta lines, hints, times */
+  --app-text-faint:     #9a8a81; /* placeholders, disabled, drag handles */
 
   /* Borders */
-  --app-border-subtle: #3d4147; /* dividers inside a component */
-  --app-border:        #50565d; /* outline of cards, list groups, panels */
-  --app-border-strong: #737a83; /* inputs, secondary / outline buttons, overlays (>= 3:1) */
-  --app-border-hover:  #8c939c; /* the same, hovered */
+  --app-border-subtle: #342a26; /* the rule under a table head, dividers in menus */
+  --app-border:        #4a3d37; /* form cards, alerts */
+  --app-border-strong: #8b7a70; /* inputs, outline buttons, filter chips, overlay edge */
+  --app-border-hover:  #a8968b; /* the same, hovered; radios and checkboxes */
 
-  /* Secondary (tonal) button fill: clearly lighter than any surface it sits on. */
-  --app-btn-tonal:       #41464d;
-  --app-btn-tonal-hover: #4b5158;
+  /* Tonal fill: secondary buttons, idle kind chips. */
+  --app-btn-tonal:       #40342f;
+  --app-btn-tonal-hover: #4d3f39;
 
-  /* Accent: a clear cornflower blue. Filled with dark text, like Material 3. */
-  --app-accent:          #7cacee; /* primary buttons, current rail avatar, checked controls */
-  --app-accent-hover:    #97bdf2;
-  --app-accent-pressed:  #6a9de3;
-  --app-on-accent:       #0e1b2c; /* text/icons on the accent fill */
-  --app-accent-text:     #8fbaf2; /* links, playing title, active icon buttons */
-  --app-accent-text-strong: #b9d3f7;
-  --app-accent-subtle:   #2b3a4f; /* selected / playing row tint, toggled icon buttons */
-  --app-accent-border:   #5d84b8;
-  --app-focus:           #9cc2f5; /* focus ring */
+  /* Accent: you (apricot). Your selection, your playback, your main action. */
+  --app-accent:          #f2a17c;
+  --app-accent-hover:    #f8b798;
+  --app-accent-pressed:  #e08b64;
+  --app-on-accent:       #2a1208;
+  --app-accent-text:     #f7b394; /* links, toggled icons, current tab */
+  --app-accent-text-strong: #ffd0b8; /* title of the playing / selected row, the chosen chip */
+  --app-accent-subtle:   #472b20; /* selected, current, playing: a tint, never an edge */
+  --app-accent-border:   #b3714f;
+  --app-focus:           #ffe2d3;
+
+  /* Together: other people (sky). Listening along, a friend's song, unread. */
+  --app-together:        #9cbff5;
+  --app-together-solid:  #3a68ae;
+  --app-together-subtle: #22314a;
+  --app-together-border: #5c80ba;
 
   /* Status */
-  --app-danger:          #f2938d; /* text, icons, outline */
-  --app-danger-solid:    #c9443e; /* filled danger button (white text) */
-  --app-danger-subtle:   #4a2b2b;
-  --app-danger-border:   #c06560;
-  --app-success:         #6cc893;
-  --app-success-solid:   #2b7f50;
-  --app-success-subtle:  #24402f;
-  --app-success-border:  #4f9a6f;
-  --app-warning:         #f0c060;
-  --app-warning-solid:   #e5b23c; /* dark text on it */
-  --app-warning-subtle:  #47391c;
-  --app-warning-border:  #a8873a;
-  --app-info:            #6ec6dc;
-  --app-info-solid:      #2b7f93;
-  --app-info-subtle:     #1f3d45;
-  --app-info-border:     #4b98ab;
+  --app-danger:          #ff9aa2;
+  --app-danger-solid:    #c73b4c;
+  --app-danger-subtle:   #4c2026;
+  --app-danger-border:   #bd5f69;
+  --app-success:         #8fd3a0;
+  --app-success-solid:   #2a7a45;
+  --app-success-subtle:  #1f3a29;
+  --app-success-border:  #559a6a;
+  --app-warning:         #ebcb62;
+  --app-warning-solid:   #ddb73e; /* dark text on it */
+  --app-warning-subtle:  #40351a;
+  --app-warning-border:  #9c853b;
+  --app-info:            var(--app-together);
+  --app-info-solid:      var(--app-together-solid);
+  --app-info-subtle:     var(--app-together-subtle);
+  --app-info-border:     var(--app-together-border);
+
+  /* Radii: S thumbs and badges, M rows / inputs / tiles, L panels and menus, XL sheets. */
+  --app-radius-s: 0.375rem;
+  --app-radius-m: 0.5rem;
+  --app-radius-xl: 1.25rem;
+  --app-radius-full: 999px;
+  --app-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
 
   /* --- Bootstrap mapping ---------------------------------------------- */
   /* --bs-bg-body is the *surface*: everything Bootstrap paints "body
@@ -92,11 +123,11 @@
   --bs-bg-body: var(--app-surface);
   --bs-bg-1:    var(--app-hover);   /* hover fill */
   --bs-bg-2:    var(--app-pressed); /* pressed / neutral selected fill */
-  --bs-bg-3:    #444950;
-  --bs-bg-4:    #52575e;
+  --bs-bg-3:    #463933;
+  --bs-bg-4:    #584942;
 
   --bs-fg-body: var(--app-text);
-  --bs-fg-1:    #d6d9dd;
+  --bs-fg-1:    #e9ddd6;
   --bs-fg-2:    var(--app-text-secondary);
   --bs-fg-3:    var(--app-text-muted);
   --bs-fg-4:    var(--app-text-faint);
@@ -108,19 +139,34 @@
   --bs-border-emphasized:  var(--app-border-strong);
   --bs-border-color-translucent: var(--app-border);
 
+  /* Type: Figtree; xs Small, sm Meta, md Row, lg Heading, xl / 2xl larger numbers. */
+  --bs-body-font-family: "Figtree", system-ui, sans-serif;
+  --bs-body-font-size: 0.9375rem;
+  --bs-font-size-xs: 0.75rem;
+  --bs-font-size-sm: 0.8125rem;
+  --bs-font-size-md: 0.9375rem;
+  --bs-font-size-lg: 1.25rem;
+  --bs-font-size-xl: 1.5rem;
+  --bs-font-size-2xl: 1.75rem;
+  --bs-font-size-3xl: 2rem;
+  --bs-line-height-xs: 1.35;
+  --bs-line-height-sm: 1.4;
+
   --bs-btn-input-bg: var(--app-field-bg);
+  --bs-btn-input-min-height: 2.5rem;
+  --bs-btn-input-font-size: 0.9375rem;
 
   --bs-primary-base:        var(--app-accent);
   --bs-primary-fg:          var(--app-accent-text);
   --bs-primary-fg-emphasis: var(--app-accent-text-strong);
   --bs-primary-bg:          var(--app-accent);
   --bs-primary-bg-subtle:   var(--app-accent-subtle);
-  --bs-primary-bg-muted:    #34476a;
+  --bs-primary-bg-muted:    #5a3829;
   --bs-primary-border:      var(--app-accent-border);
   --bs-primary-focus-ring:  var(--app-focus);
   --bs-primary-contrast:    var(--app-on-accent);
 
-  /* Neutral grey: secondary buttons, icon buttons, neutral badges. */
+  /* Neutral: secondary buttons, icon buttons, neutral badges. */
   --bs-secondary-base:        var(--bs-bg-3);
   --bs-secondary-fg:          var(--app-text-secondary);
   --bs-secondary-fg-emphasis: var(--app-text);
@@ -133,40 +179,40 @@
 
   --bs-danger-base:        var(--app-danger-solid);
   --bs-danger-fg:          var(--app-danger);
-  --bs-danger-fg-emphasis: #f8b9b5;
+  --bs-danger-fg-emphasis: #ffc2c7;
   --bs-danger-bg:          var(--app-danger-solid);
   --bs-danger-bg-subtle:   var(--app-danger-subtle);
-  --bs-danger-bg-muted:    #5c3131;
+  --bs-danger-bg-muted:    #632a32;
   --bs-danger-border:      var(--app-danger-border);
   --bs-danger-focus-ring:  var(--app-focus);
   --bs-danger-contrast:    #fff;
 
   --bs-success-base:        var(--app-success);
   --bs-success-fg:          var(--app-success);
-  --bs-success-fg-emphasis: #a3e0bd;
+  --bs-success-fg-emphasis: #b8e6c3;
   --bs-success-bg:          var(--app-success-solid);
   --bs-success-bg-subtle:   var(--app-success-subtle);
-  --bs-success-bg-muted:    #2d5039;
+  --bs-success-bg-muted:    #2a4d37;
   --bs-success-border:      var(--app-success-border);
   --bs-success-focus-ring:  var(--app-focus);
   --bs-success-contrast:    #fff;
 
   --bs-warning-base:        var(--app-warning);
   --bs-warning-fg:          var(--app-warning);
-  --bs-warning-fg-emphasis: #f7d995;
+  --bs-warning-fg-emphasis: #f5e09a;
   --bs-warning-bg:          var(--app-warning-solid);
   --bs-warning-bg-subtle:   var(--app-warning-subtle);
-  --bs-warning-bg-muted:    #574623;
+  --bs-warning-bg-muted:    #544622;
   --bs-warning-border:      var(--app-warning-border);
   --bs-warning-focus-ring:  var(--app-focus);
   --bs-warning-contrast:    var(--app-on-accent);
 
   --bs-info-base:        var(--app-info);
   --bs-info-fg:          var(--app-info);
-  --bs-info-fg-emphasis: #a6dcea;
+  --bs-info-fg-emphasis: #c5d9fa;
   --bs-info-bg:          var(--app-info-solid);
   --bs-info-bg-subtle:   var(--app-info-subtle);
-  --bs-info-bg-muted:    #264b55;
+  --bs-info-bg-muted:    #2d4061;
   --bs-info-border:      var(--app-info-border);
   --bs-info-focus-ring:  var(--app-focus);
   --bs-info-contrast:    #fff;
@@ -177,14 +223,14 @@
   --bs-link-color: var(--app-accent-text);
   --bs-link-hover-color: var(--app-accent-text-strong);
   --bs-link-decoration: none;
-  --bs-shadow-color: #0d0e10;
+  --bs-shadow-color: #000;
+  --bs-box-shadow-lg: var(--app-shadow);
+  --bs-box-shadow-xl: var(--app-shadow);
 }
 
 /* Unlayered, because Bootstrap's own :root is. Its scrollbar-gutter: stable keeps
    an empty strip beside anything fixed to the right edge (chat, player bar). */
-:root { scrollbar-gutter: auto; }
-/* Phones: a slightly tighter shell gap. */
-@media (width < 768px) { :root { --app-gap: 0.375rem; } }
+:root { scrollbar-gutter: auto; scrollbar-color: var(--bs-bg-4) transparent; }
 
 /* 2. Shared rules -------------------------------------------------------------- */
 @layer custom {
@@ -193,7 +239,17 @@
     min-height: 100dvh;
     background-color: var(--app-page-bg);
     overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
   }
+  /* Title: dialog, card and panel titles. Heading: sections and shelves. */
+  h6, .h6 { font-size: 1rem; font-weight: 600; line-height: 1.35; letter-spacing: 0; }
+  h5, .h5 { font-size: 1.25rem; font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; }
+  h4, .h4 { font-size: 1.5rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; }
+  /* Display: a page's own name. */
+  .app-display { font-size: 2rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; text-wrap: pretty; overflow-wrap: anywhere; }
+  @media (width < 576px) { .app-display { font-size: 1.75rem; } }
+  /* Section label inside a panel: quiet, sentence case (no text-transform: Turkish i). */
+  .app-label { margin: 0; font-size: var(--bs-font-size-sm); font-weight: 600; line-height: 1.4; color: var(--app-text-muted); }
 
   a:hover { text-decoration: underline; }
   .btn:hover, a.btn:hover, .btn-solid:hover, .btn-outline:hover, .btn-subtle:hover, .btn-text:hover,
@@ -210,7 +266,7 @@
   .btn-sm > svg, .btn-xs > svg { width: 1rem; height: 1rem; }
 
   /* Keyboard focus is always visible, also on elements that are not buttons:
-     a 2px light-blue ring with a gap, on every component. */
+     a 2px light ring with a gap, on every component. */
   :focus-visible,
   :is(.btn, .btn-solid, .btn-outline, .btn-subtle, .btn-text, .btn-link, .nav-link, .page-link):focus-visible {
     outline: 2px solid var(--app-focus);
@@ -222,15 +278,18 @@
   .form-control:focus {
     --bs-control-border-color: var(--app-accent);
     outline: 2px solid var(--app-focus);
-    outline-offset: 1px;
+    outline-offset: 0;
   }
 
   /* ---- Buttons: four tiers you can tell apart at a glance ----------------
      primary   .btn-solid.theme-primary   accent fill, dark text, semibold
-     secondary .btn (tonal: raised grey + strong border) or
-               .btn-outline.theme-secondary (border only)
+     secondary .btn (tonal fill, no outline); on raised / overlay surfaces also
+               .btn-outline.theme-secondary (outline only)
      tertiary  .btn-text(.theme-secondary)(.btn-icon): no fill, no border
      danger    .btn-outline.theme-danger / .btn-text.theme-danger / .btn-solid.theme-danger */
+  :is(.btn, .btn-solid, .btn-outline, .btn-subtle, .btn-text, .btn-link) { --bs-btn-border-radius: var(--app-radius-full); --bs-btn-font-weight: var(--bs-font-weight-medium); --bs-btn-transition-duration: 0.12s; }
+  :is(.btn, .btn-solid, .btn-outline, .btn-subtle, .btn-text):not(.btn-icon) { --bs-btn-padding-x: 1rem; }
+  :is(.btn, .btn-solid, .btn-outline, .btn-subtle, .btn-text):is(.btn-sm, .btn-xs):not(.btn-icon) { --bs-btn-padding-x: 0.75rem; }
   .btn-solid { --bs-btn-font-weight: var(--bs-font-weight-semibold); }
   .btn-solid.theme-primary {
     --bs-btn-bg: var(--app-accent);
@@ -257,20 +316,21 @@
   .btn {
     --bs-btn-bg: var(--app-btn-tonal);
     --bs-btn-color: var(--app-text);
-    --bs-btn-border-color: var(--app-border-strong);
+    --bs-btn-border-color: transparent;
     --bs-btn-hover-bg: var(--app-btn-tonal-hover);
     --bs-btn-hover-color: var(--app-text);
-    --bs-btn-hover-border-color: var(--app-border-hover);
+    --bs-btn-hover-border-color: transparent;
     --bs-btn-active-bg: var(--bs-bg-3);
     --bs-btn-active-color: var(--app-text);
-    --bs-btn-active-border-color: var(--app-border-strong);
+    --bs-btn-active-border-color: transparent;
   }
   .btn:active {
     --bs-btn-hover-bg: var(--bs-bg-3);
-    --bs-btn-hover-border-color: var(--app-border-strong);
+    --bs-btn-hover-border-color: transparent;
   }
   .btn-outline.theme-secondary {
     --bs-btn-color: var(--app-text);
+    --bs-btn-border-color: var(--app-border-strong);
     --bs-btn-hover-bg: var(--bs-bg-2);
     --bs-btn-hover-color: var(--app-text);
     --bs-btn-hover-border-color: var(--app-border-hover);
@@ -302,22 +362,122 @@
     --bs-btn-disabled-opacity: 0.55;
   }
 
-  /* Toggled icon buttons (repeat, shuffle, pin, chat panel open...). */
+  /* Toggled icon buttons (shuffle, repeat, pin, queue open): the accent icon and
+     a small dot under it, no box. */
   .btn-icon.active,
   .btn-text.active {
+    position: relative;
     color: var(--app-accent-text);
-    background-color: var(--app-accent-subtle);
-    border-color: var(--app-accent-border);
+    background-color: transparent;
+    border-color: transparent;
   }
+  .btn-icon.active::after {
+    position: absolute;
+    bottom: 0.1875rem;
+    left: calc(50% - 0.125rem);
+    width: 0.25rem;
+    height: 0.25rem;
+    content: "";
+    background-color: currentColor;
+    border-radius: 50%;
+  }
+  .btn-icon.active:hover, .btn-text.active:hover { color: var(--app-accent-text-strong); background-color: var(--bs-bg-2); }
+
+  /* The one round accent button of a page, the player and cards. */
+  .btn-play {
+    --bs-btn-bg: var(--app-accent);
+    --bs-btn-color: var(--app-on-accent);
+    --bs-btn-hover-bg: var(--app-accent-hover);
+    --bs-btn-hover-color: var(--app-on-accent);
+    --bs-btn-min-height: var(--play-size, 3.25rem);
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: var(--play-size, 3.25rem);
+    height: var(--play-size, 3.25rem);
+    min-height: 0;
+    padding: 0;
+    color: var(--app-on-accent);
+    cursor: pointer;
+    background-color: var(--app-accent);
+    border: 0;
+    border-radius: 50%;
+    transition: background-color 0.12s ease, transform 0.12s ease;
+  }
+  .btn-play > svg { width: 46%; height: 46%; }
+  .btn-play:hover:not(:disabled) { color: var(--app-on-accent); background-color: var(--app-accent-hover); transform: scale(1.04); }
+  .btn-play:active:not(:disabled) { background-color: var(--app-accent-pressed); transform: none; }
+  .btn-play:disabled { color: var(--app-text-faint); cursor: default; background-color: var(--app-btn-tonal); opacity: 0.7; }
+  @media (prefers-reduced-motion: reduce) { .btn-play, .btn-play:hover:not(:disabled) { transition: none; transform: none; } }
+
+  /* ---- Chips (DESIGN.md 5.4) ------------------------------------------------
+     One line that scrolls sideways, never wraps, with a fade at the cut end.
+     .chip          a kind chip: switches between views of one place
+     .chip-filter   narrows a list; on = tint + check, no outline */
+  .chips {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+    max-width: 100%;
+    padding: 0;
+    margin: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    list-style: none;
+    scrollbar-width: none;
+  }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips.fade-end { mask-image: linear-gradient(to right, #000 calc(100% - 1rem), transparent); }
+  .chips.fade-start { mask-image: linear-gradient(to left, #000 calc(100% - 1rem), transparent); }
+  .chips.fade-start.fade-end { mask-image: linear-gradient(to right, transparent, #000 1rem calc(100% - 1rem), transparent); }
+  .chip {
+    display: inline-flex;
+    flex: 0 0 auto;
+    gap: 0.375rem;
+    align-items: center;
+    justify-content: center;
+    min-height: 2rem;
+    padding: 0 0.875rem;
+    font-family: inherit;
+    font-size: var(--bs-font-size-sm);
+    font-weight: 500;
+    line-height: 1;
+    color: var(--app-text);
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+    user-select: none;
+    background-color: var(--app-btn-tonal);
+    border: 1px solid transparent;
+    border-radius: var(--app-radius-full);
+    transition: background-color 0.12s ease, color 0.12s ease;
+  }
+  .chip:hover { color: var(--app-text); text-decoration: none; background-color: var(--app-btn-tonal-hover); }
+  .chip:active { background-color: var(--bs-bg-3); }
+  .chip:focus-visible { outline-offset: -3px; }
+  .chip:is(.active, [aria-current="page"], [aria-pressed="true"]) { font-weight: 600; color: var(--app-on-accent); background-color: var(--app-accent-text-strong); }
+  .chip:is(.active, [aria-current="page"], [aria-pressed="true"]):focus-visible { outline-color: var(--app-on-accent); }
+  .chip-count { font-variant-numeric: tabular-nums; opacity: 0.75; }
+  .chip-count:empty, .chip-count[hidden] { display: none; }
+  .chip-filter { background-color: transparent; border-color: var(--app-border-strong); }
+  .chip-filter:hover { background-color: var(--app-hover); border-color: var(--app-border-hover); }
+  .chip-filter > .chip-check { display: none; width: 1rem; height: 1rem; margin-inline-start: -0.25rem; }
+  .chip-filter[aria-pressed="true"] { color: var(--app-accent-text); background-color: var(--app-accent-subtle); border-color: transparent; }
+  .chip-filter[aria-pressed="true"]:focus-visible { outline-color: var(--app-focus); }
+  .chip-filter[aria-pressed="true"] > .chip-check { display: block; }
+  .chip-sm { min-height: 1.75rem; padding-inline: 0.75rem; }
+  @media (pointer: coarse) { .chip, .chip-sm { min-height: 2.5rem; } }
 
   /* ---- Surfaces and borders --------------------------------------------- */
   .card {
     --bs-card-border-color: var(--app-border);
-    --bs-card-cap-bg: var(--app-raised);
+    --bs-card-cap-bg: transparent;
   }
-  .card-header { border-bottom-color: var(--app-border); }
+  .card-header { padding-top: 1rem; padding-bottom: 0; border-bottom: 0; }
+  .card-footer { border-top: 0; }
   .list-group {
-    --bs-list-group-border-color: var(--app-border);
+    --bs-list-group-border-color: var(--app-border-subtle);
     --bs-list-group-action-color: var(--app-text);
     --bs-list-group-action-hover-color: var(--app-text);
     --bs-list-group-action-hover-bg: var(--bs-bg-1);
@@ -342,7 +502,7 @@
   }
   .check {
     --bs-check-bg: var(--app-field-bg);
-    --bs-check-border-color: var(--app-border-strong);
+    --bs-check-border-color: var(--app-border-hover);
   }
   /* Radios sit on the overlay in dialogs: the stronger border keeps 3:1 there. */
   .radio { --bs-radio-border-color: var(--app-border-hover); }
@@ -351,26 +511,37 @@
   .menu {
     --bs-menu-bg: var(--app-overlay);
     --bs-menu-border-color: var(--app-border-strong);
-    --bs-menu-item-hover-bg: var(--bs-bg-4);
+    --bs-menu-item-hover-bg: var(--app-overlay-hover);
+    --bs-menu-item-active-bg: var(--app-overlay-hover);
+    --bs-menu-item-active-color: var(--app-text);
     --bs-menu-divider-bg: var(--app-border);
+    --bs-menu-item-border-radius: var(--app-radius-m);
+    --bs-menu-item-padding-x: 0.75rem;
+    --bs-menu-item-padding-y: 0.375rem;
+    --bs-menu-font-size: 0.9375rem;
+    --bs-menu-padding-x: 0.375rem;
+    --bs-menu-padding-y: 0.375rem;
+    border-radius: var(--app-panel-radius);
     box-shadow: var(--bs-box-shadow-lg);
   }
   .toast {
     --bs-toast-bg: var(--app-overlay);
     --bs-toast-border-color: var(--app-border-strong);
     --bs-toast-box-shadow: var(--bs-box-shadow-lg);
+    --bs-toast-font-size: 0.9375rem;
+    border-radius: var(--app-panel-radius);
   }
   .dialog {
     --bs-dialog-bg: var(--app-overlay);
     --bs-dialog-border-color: var(--app-border-strong);
   }
 
-  /* Badges: tinted fill + a matching hairline, so they read on any surface. */
-  .badge-subtle { --bs-badge-border-color: var(--bs-theme-border, var(--app-border)); }
+  /* Badges: a small tinted fill, no outline. */
+  .badge { --bs-badge-border-radius: var(--app-radius-s); --bs-badge-font-size: 0.75rem; --bs-badge-font-weight: 500; --bs-badge-padding-x: 0.5rem; font-variant-numeric: tabular-nums; }
+  .badge-subtle { --bs-badge-border-color: transparent; }
   .badge-subtle.theme-secondary {
     --bs-badge-color: var(--app-text-secondary);
     --bs-badge-bg: var(--bs-bg-3);
-    --bs-badge-border-color: var(--bs-bg-4);
   }
 
   /* Tabs (.app-seg): a segmented control, for views that exclude each other.
@@ -382,10 +553,12 @@
   .app-seg {
     display: flex;
     flex-wrap: nowrap;
+    gap: var(--bs-border-width);
     width: fit-content;
     max-width: 100%;
     overflow-x: auto;
     scrollbar-width: none;
+    background-color: var(--app-border-strong); /* shows in the 1px gaps: the dividers */
     border: var(--bs-border-width) solid var(--app-border-strong);
     border-radius: var(--bs-radius-5);
   }
@@ -405,12 +578,11 @@
     line-height: 1.2;
     color: var(--app-text-secondary);
     white-space: nowrap;
-    background-color: transparent;
+    background-color: var(--app-seg-bg, var(--app-surface));
     border: 0;
     border-radius: 0;
     transition: background-color 0.15s ease-in-out, color 0.15s ease-in-out;
   }
-  .app-seg > button + button { border-inline-start: var(--bs-border-width) solid var(--app-border-strong); }
   .app-seg > button:first-child { border-start-start-radius: calc(var(--bs-radius-5) - var(--bs-border-width)); border-end-start-radius: calc(var(--bs-radius-5) - var(--bs-border-width)); }
   .app-seg > button:last-child { border-start-end-radius: calc(var(--bs-radius-5) - var(--bs-border-width)); border-end-end-radius: calc(var(--bs-radius-5) - var(--bs-border-width)); }
   .app-seg > button:hover { color: var(--app-text); background-color: var(--app-hover); }
@@ -453,7 +625,10 @@
     --bs-pagination-disabled-border-color: var(--app-border-subtle);
   }
 
-  .alert { --bs-alert-border-color: var(--app-border); }
+  .alert { --bs-alert-border-color: var(--bs-theme-border, var(--app-border)); --bs-alert-border-radius: var(--app-panel-radius); --bs-alert-padding-y: 0.75rem; }
+  /* Seek, volume, sliders: a thin track; the thumb shows on hover and focus, always on touch. */
+  .form-range { --bs-range-track-height: 0.25rem; --bs-range-track-bg: var(--app-btn-tonal-hover); --bs-range-thumb-width: 0.75rem; --bs-range-thumb-box-shadow: none; --bs-range-thumb-border: 0; }
+  .switch { --bs-switch-border-color: var(--app-border-strong); --bs-switch-bg: var(--app-btn-tonal); }
 
   /* Top bar used by every page: a stock .navbar on the surface colour. */
   .app-navbar {
@@ -493,23 +668,29 @@
     width: 3rem;
     height: 3rem;
     overflow: hidden;
-    color: var(--bs-fg-4);
+    color: color-mix(in srgb, var(--app-text) 70%, transparent);
     object-fit: cover;
-    background-color: var(--bs-bg-2);
-    border-radius: var(--bs-radius-4);
+    background-color: var(--app-raised);
+    border-radius: var(--app-radius-s);
   }
   .app-thumb > img { width: 100%; height: 100%; object-fit: cover; }
   .app-thumb > svg { width: 45%; height: 45%; }
 
-  /* Empty-state line inside a list group. */
+  /* Loading: still boxes where the rows will be. Shown only after 200ms. */
+  .skeleton { animation: skeleton-in 0s 0.2s both; }
+  @keyframes skeleton-in { from { visibility: hidden; } to { visibility: visible; } }
+  .skeleton-box, .skeleton-bar { display: block; background-color: var(--app-raised); border-radius: var(--app-radius-s); }
+  .skeleton-bar { height: 0.75rem; }
+
+  /* Empty state: one sentence and one action, where the list would start. */
   .app-empty {
-    padding: 1.5rem 1rem;
+    padding: 1.5rem 0.5rem;
     color: var(--bs-fg-3);
-    text-align: center;
+    text-align: start;
   }
 
   /* The row that is playing right now, in any list group. */
-  /* Row states: hover = grey (--bs-bg-1), pressed = --bs-bg-2,
+  /* Row states: hover = --bs-bg-1, pressed = --bs-bg-2,
      selected / playing = accent tint + accent semibold title. Never an edge bar. */
   .list-group-item.is-playing { background-color: var(--app-accent-subtle); }
   .list-group-item.active { font-weight: var(--bs-font-weight-semibold); }

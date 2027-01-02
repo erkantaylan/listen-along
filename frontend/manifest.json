@@ -4,8 +4,8 @@
   "description": "Listen to music with friends in sync",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#1d1f22",
-  "theme_color": "#2a2d31",
+  "background_color": "#110d0b",
+  "theme_color": "#110d0b",
   "orientation": "any",
   "icons": [
     {

@@ -73,22 +73,35 @@ export function navigateTo(path: string): void {
   window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }));
 }
 
-// Bootstrap toast in #toast-container. type: info | success | error.
+// Toast in #toast-container, bottom centre above the player: one at a time (a new
+// one replaces it). type: info | success | error, told by an icon in the status
+// colour, never by a tinted box.
 export type ToastType = 'info' | 'success' | 'error';
-const TOAST_THEMES: Record<string, string> = { success: 'theme-success', error: 'theme-danger', info: 'theme-secondary' };
+const TOAST_ICONS: Record<string, string> = {
+  success: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>',
+  error: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>',
+  info: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>',
+};
 // options.action = { label, onClick }: a text button in the toast (e.g. Undo);
-// options.duration in ms (default 3000).
+// options.duration in ms (default 4000, 6000 with an action).
 export interface ToastOptions {
   action?: { label: string; onClick: () => void } | null;
   duration?: number;
 }
-export function showToast(message: string, type: ToastType = 'info', { action = null, duration = 3000 }: ToastOptions = {}): void {
+export function showToast(message: string, type: ToastType = 'info', { action = null, duration = action ? 6000 : 4000 }: ToastOptions = {}): void {
   const toast = document.createElement('div');
-  toast.className = `toast show ${TOAST_THEMES[type] || TOAST_THEMES.info} app-toast app-toast-${type}`;
+  toast.className = `toast show app-toast app-toast-${type}`;
   toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
   const body = document.createElement('div');
   body.className = 'toast-body';
-  body.textContent = message;
+  const icon = document.createElement('span');
+  icon.className = 'app-toast-icon';
+  icon.setAttribute('aria-hidden', 'true');
+  icon.innerHTML = TOAST_ICONS[type] || TOAST_ICONS.info;
+  const text = document.createElement('span');
+  text.className = 'flex-grow-1 min-w-0 text-break';
+  text.textContent = message;
+  body.append(icon, text);
   toast.appendChild(body);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const dismiss = () => {
@@ -97,12 +110,6 @@ export function showToast(message: string, type: ToastType = 'info', { action = 
     setTimeout(() => toast.remove(), 300);
   };
   if (action) {
-    body.classList.add('d-flex', 'align-items-center', 'gap-3');
-    const text = document.createElement('span');
-    text.className = 'flex-grow-1 min-w-0';
-    text.textContent = message;
-    body.textContent = '';
-    body.appendChild(text);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn-text theme-primary btn-sm flex-shrink-0 app-toast-action';
@@ -110,7 +117,7 @@ export function showToast(message: string, type: ToastType = 'info', { action = 
     btn.addEventListener('click', () => { dismiss(); action.onClick(); });
     body.appendChild(btn);
   }
-  elements.toastContainer.appendChild(toast);
+  elements.toastContainer.replaceChildren(toast);
   timer = setTimeout(dismiss, duration);
 }
 
