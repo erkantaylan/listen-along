@@ -141,6 +141,11 @@
   /* Tiles: short wide rows; four columns from a 50rem page column, three from 36rem, two below. */
   .landing-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; padding: 0; margin: 0; list-style: none; }
   @container page (width < 50rem) { .landing-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  /* Three a row leaves a hole after 8 tiles (or 4, 5, 7): the last one takes it. */
+  @container page (36rem <= width < 50rem) {
+    .landing-tile:last-child:nth-child(3n + 2) { grid-column: span 2; }
+    .landing-tile:last-child:nth-child(3n + 4) { grid-column: span 3; }
+  }
   @container page (width < 36rem) { .landing-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .landing-tile {
     position: relative;
@@ -671,6 +676,8 @@
       background-color: var(--app-raised);
       border-radius: var(--app-panel-radius);
     }
+    /* Touch scrolls the document: it must not show through the gap around the bar. */
+    @media (pointer: coarse) { .player-bar { box-shadow: 0 env(safe-area-inset-bottom, 0px) 0 var(--app-gap) var(--app-page-bg); } }
     .player-box { padding-inline: 0.75rem; }
     .player-box > .listen-strip { padding: 0.375rem 0.25rem 0; }
     .player-row { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 3fr); gap: 1rem; align-items: center; height: 5rem; }
@@ -1346,8 +1353,10 @@
      action button under the text on phones. */
   .dl-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background-color: var(--bs-bg-4); flex: none; }
   .dl-dot.online { background-color: var(--app-success); }
-  @container page (width < 400px) {
-    .dl-item { flex-wrap: wrap; }
+  @container page (width < 30rem) {
+    .dl-item { flex-wrap: wrap; row-gap: 0.375rem; }
+    .dl-item > .libpage-info { flex-basis: calc(100% - 3.25rem); } /* all of the line beside the cover */
+    .dl-item > .libpage-badge { margin-inline-start: 3.25rem; }
     .dl-item .dl-cancel, .dl-item .dl-retry { margin-left: auto; }
   }
 
@@ -1368,8 +1377,9 @@
   /* One surface with its tabs on top; one tab's body at a time. */
   .side-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; background-color: var(--app-surface); border-radius: var(--app-panel-radius); }
   .side-head { display: flex; flex-shrink: 0; gap: 0.25rem; align-items: center; min-height: 3.25rem; padding: 0.5rem 0.5rem 0.5rem 0.75rem; }
+  .side-tabs { gap: 0.25rem; min-width: 0; }
+  .side-tabs .chip { padding-inline: 0.5625rem; } /* three and their counts in the 280px column, in Turkish too */
   .side-title { display: none; }
-  .side-tabs { gap: 0.375rem; min-width: 0; }
   .side-unread { min-height: 1.125rem; padding-block: 0; color: #fff; background-color: var(--app-together-solid); }
   .side-body { display: flex; flex: 1; flex-direction: column; min-height: 0; }
   .side-body[hidden] { display: none; }
