@@ -49,6 +49,9 @@ export interface MenuItem {
   onSelect?: () => void;
   submenu?: SubmenuDef;
   header?: string;
+  /** On a bottom sheet the header is the thing itself: its cover (trusted markup) and a second line. */
+  cover?: string;
+  sub?: string;
   divider?: boolean;
   text?: string;
   muted?: boolean;
@@ -167,7 +170,7 @@ function onOutsidePointer(e: PointerEvent): void {
   closeContextMenu();
   // A sheet dims the page, and a click that only closes a menu must not play
   // the song row under the pointer.
-  if (e.pointerType !== 'mouse' || asSheet || (e.target instanceof Element && e.target.closest('.list-group-item-action'))) swallowNextClick();
+  if (e.pointerType !== 'mouse' || asSheet || (e.target instanceof Element && e.target.closest('.list-group-item-action, .queue-item, .search-row'))) swallowNextClick();
 }
 function onScroll(e: Event): void {
   if (menuEl && !inMenus(e.target)) closeContextMenu();
@@ -424,6 +427,7 @@ function itemsHtml(items: MenuItem[], start = 0): string {
     if (item.html !== undefined) return `<div class="app-ctx-html" data-ctx-html="${i}">${item.html}</div>`;
     if (item.divider) return '<div class="menu-divider" role="separator"></div>';
     if (item.text !== undefined) return `<div class="menu-text app-ctx-text${item.muted ? ' fg-3 fs-xs' : ''}">${escapeHtml(item.text)}</div>`;
+    if (item.header && item.cover) return `<div class="menu-header app-ctx-header app-ctx-song" role="presentation" title="${escapeHtml(item.header)}">${item.cover}<span class="min-w-0"><span class="d-block text-truncate app-ctx-song-title">${escapeHtml(item.header)}</span>${item.sub ? `<span class="d-block text-truncate app-ctx-song-sub">${escapeHtml(item.sub)}</span>` : ''}</span></div>`;
     if (item.header) return `<div class="menu-header text-truncate app-ctx-header" role="presentation" title="${escapeHtml(item.header)}">${escapeHtml(item.header)}</div>`;
     const theme = item.theme ? ` theme-${escapeHtml(item.theme)}` : '';
     const disabled = item.disabled ? ' aria-disabled="true" disabled' : '';
@@ -437,6 +441,28 @@ function itemsHtml(items: MenuItem[], start = 0): string {
     const popup = opens ? ' aria-haspopup="menu" aria-expanded="false" data-ctx-sub' : '';
     return `<button type="button" class="menu-item${theme}" role="${radio ? `menuitemradio" aria-checked="${item.checked ? 'true' : 'false'}` : 'menuitem'}" tabindex="-1" data-ctx-index="${i}"${popup}${disabled}>${icon}${body}${opens ? CHEVRON : ''}</button>`;
   }).join('');
+}
+
+// A sheet follows a finger dragging it down from its top, and closes past a quarter.
+function bindSheetSwipe(el: HTMLElement, close: () => void): void {
+  let y0: number | null = null;
+  el.addEventListener('pointerdown', (e) => { y0 = e.pointerType !== 'mouse' && el.scrollTop <= 0 ? e.clientY : null; });
+  el.addEventListener('touchmove', (e) => {
+    if (y0 === null) return;
+    const dy = e.touches[0].clientY - y0;
+    if (dy <= 0) { el.style.transform = ''; return; }
+    if (e.cancelable) e.preventDefault(); // the sheet moves, its content does not
+    if (dy > 8) el.style.transform = `translateY(${dy}px)`;
+  }, { passive: false });
+  el.addEventListener('touchend', (e) => {
+    if (y0 === null) return;
+    const dy = e.changedTouches[0].clientY - y0;
+    y0 = null;
+    el.style.transform = '';
+    if (dy < 8) return;
+    swallowNextClick();
+    if (dy > Math.min(120, el.clientHeight / 4)) close();
+  });
 }
 
 /** Re-render the open box with new items (live updates), keeping focus. */
@@ -474,6 +500,7 @@ export function openContextMenu(at: MenuAt | null | undefined, items: MenuItem[]
   el.innerHTML = itemsHtml(items);
   el.addEventListener('keydown', onMenuKeydown);
   el.addEventListener('contextmenu', (e) => e.preventDefault());
+  if (asSheet) bindSheetSwipe(el, () => closeContextMenu());
   el.addEventListener('click', (e) => {
     const list = (current && current.items) || items;
     const target = e.target as Element;
@@ -537,7 +564,7 @@ export function bindContextMenu(root: HTMLElement | null, { rowSelector, trigger
     const mine = ++seq;
     const items = await getItems(row);
     if (mine !== seq || !items || !document.contains(row)) return;
-    openContextMenu(at, items, { label: label ? label(row) : 'Song actions', returnFocus: extra.trigger || row, ...extra });
+    openContextMenu(at, items, { label: label ? label(row) : 'Song actions', returnFocus: extra.trigger || row, sheet: true, ...extra });
   };
 
   // Long-press (touch / pen): open at the finger, swallow what follows.

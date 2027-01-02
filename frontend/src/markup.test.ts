@@ -27,7 +27,7 @@ describe('frontend: Library & Downloads label', () => {
   it('no default text or fallback keeps the old name', () => {
     for (const f of ['index.html', 'src/features/playlists/playlist.ts', 'src/app.ts']) assert.doesNotMatch(read(f), /Music library (&amp;|&) requests/, f);
     const bound = html.match(/<[^>]*data-i18n(-title|-aria-label)?="landing\.library"[^>]*>[^<]*/g) || [];
-    assert.ok(bound.length >= 4, 'sidebar, phone row and Home button use the key');
+    assert.ok(bound.length >= 3, 'the sidebar (title and label) and the phone tab use the key');
     for (const el of bound) assert.match(el, /Library &amp; Downloads/, el);
   });
 });
@@ -47,14 +47,23 @@ describe('frontend: language setting', () => {
 });
 
 describe('frontend: tabs', () => {
-  it('every tab set is the shared segmented control, with its switching hooks', () => {
-    assert.match(html, /<div id="plnav-chips" class="app-seg app-seg-fill plnav-chips" role="group"/);
-    assert.equal((html.match(/<button type="button" data-plnav-filter="(all|mine|public|private)" aria-pressed="(true|false)"/g) || []).length, 4);
-    assert.match(html, /<nav class="app-seg[^"]*libpage-tabs"/);
-    assert.equal((html.match(/<button class="libpage-tab( active)?" data-libtab="(library|requests|downloads|broken)"/g) || []).length, 4);
+  it('the sidebar filter is three chips: none pressed is everything, so there is no All', () => {
+    assert.match(html, /<div id="plnav-chips" class="chips plnav-chips" role="group"/);
+    assert.deepEqual([...html.matchAll(/class="chip chip-filter chip-sm" data-plnav-filter="(\w+)" aria-pressed="false"/g)].map((x) => x[1]), ['mine', 'public', 'private']);
+    assert.doesNotMatch(html, /data-plnav-filter="all"/);
+  });
+  it('the library’s kind chips are one row everywhere, Albums among them', () => {
+    const chips = read('src/features/library/library-chips.ts');
+    assert.match(chips, /\['playlists', 'library', 'artists', 'albums', 'requests', 'downloads', 'broken'\]/);
+    assert.equal((html.match(/data-library-chips/g) || []).length, 3, 'the library, Artists and the phone’s playlists page');
+    assert.doesNotMatch(html, /libpage-tab"|role="tab"/);
+    for (const lang of ['en', 'tr']) for (const k of ['tabRequests', 'tabDownloads', 'tabBroken', 'sections']) assert.ok(locale(lang).library[k], `${lang} library.${k}`);
+  });
+  it('the segmented control stays where every option must be seen', () => {
     assert.match(html, /<nav class="app-seg[^"]*profile-activity-tabs"/);
     assert.equal((html.match(/data-activity-tab="(uploaded|asked|fulfilled|workers)"/g) || []).length, 4);
-    assert.doesNotMatch(html, /nav-underline|plnav-chip"|class="btn btn-sm plnav-chip/);
+    assert.match(html, /class="app-seg app-seg-fill sound-seg"/);
+    assert.doesNotMatch(html, /nav-underline/);
   });
   it('the current tab is a tint, never an edge', () => {
     const css = read('theme.css');
@@ -174,5 +183,12 @@ describe('frontend: GitHub link in the sidebar', () => {
   it('keeps the About card link and has a name in both locales', () => {
     assert.match(viewHtml('profile-view'), /href="https:\/\/github\.com\/erkantaylan\/listen-along"/);
     assert.ok(locale('en').appMeta.source && locale('tr').appMeta.source);
+  });
+});
+
+describe('frontend: the page is well formed', () => {
+  it('no id twice', () => {
+    const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), []);
   });
 });

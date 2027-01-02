@@ -29,13 +29,6 @@ import type { VirtualList } from '../../shared/virtual-list.ts';
 import type { StatsSong } from '../playlists/playlist-stats.ts';
 import type { QueueEntry, QueueSongAddedPayload, QueueUpdatePayload, Track } from '../../shared/types.ts';
 
-// A song marked broken anywhere: the queue's badges follow.
-onReportsChange(() => { if (state.playlistId) updateQueue(); });
-// A song failed to play, or plays again: its row greys or clears.
-onFailuresChange(() => { if (state.playlistId) updateQueue(); });
-// The library's artists arrived or changed: their names in the rows are links.
-onArtistIndex(() => { if (state.playlistId) updateQueue(); });
-
 // queue:update arrives for the playlist on screen and for the playlist being played
 // from (the socket stays in that one); they may be the same playlist.
 // `queue` is an older name for `songs`; the server sends only `songs`.
@@ -333,8 +326,14 @@ export function setupQueueInteractions() {
     const page = { playlistId: state.playlistId, queuePlaylistId: state.queuePlaylistId, canEdit: state.canEdit };
     const removable = canRemoveFromPlaylist({ context: 'playlist', entryId: song.id }, page);
     const parts = songParts(song);
-    return { url: song.url, title: parts.title, artist: parts.artist, onRemove: removable ? () => removeSongById(song.id, page.playlistId) : undefined };
+    return { url: song.url, title: parts.title, artist: parts.artist, track: song, onRemove: removable ? () => removeSongById(song.id, page.playlistId) : undefined };
   });
+  // A song marked broken anywhere, one that failed to play or plays again, the
+  // library's artists arriving (their names are links): the rows follow.
+  const redraw = () => { if (state.playlistId) updateQueue(); };
+  onReportsChange(redraw);
+  onFailuresChange(redraw);
+  onArtistIndex(redraw);
   onEditModeChange(applyEditMode);
   player.on('state', () => { paintPlaying(listView(), isCurrentRow); syncPlay(); });
   syncEditButton();

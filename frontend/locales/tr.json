@@ -20,7 +20,6 @@
     "publicHint": "Herkese açık: giriş yapan herkes görebilir ve düzenleyebilir.",
     "privateHint": "Gizli: yalnızca sen görebilirsin.",
     "createPlaylist": "Çalma listesi oluştur",
-    "joinHint": "Bir linkin var mı? Tarayıcına yapıştır.",
     "playlists": "Çalma listeleri",
     "noPlaylists": "Henüz çalma listesi yok",
     "byOwner": "{name} tarafından",
@@ -36,8 +35,6 @@
     "cancel": "Vazgeç",
     "play": "{name} çal",
     "pause": "{name} duraklat",
-    "libraryTileMeta": "Şarkılar, istekler ve indirmeler",
-    "artistsTileMeta": "Kitaplıktaki tüm sanatçılar",
     "emptyPlaylist": "Bu çalma listesinde henüz şarkı yok"
   },
   "playlist": {
@@ -65,7 +62,6 @@
     "mute": "Sesi kapat",
     "unmute": "Sesi aç",
     "nothingPlaying": "Hiçbir şey çalmıyor",
-    "pickSong": "Bir çalma listesinden ya da kütüphaneden şarkı seç",
     "openContext": "{name} aç",
     "fromLibrary": "Müzik Kütüphanesi",
     "playingElsewhere": "Başka bir sekmede çalıyor",
@@ -74,16 +70,19 @@
     "shuffleOff": "Karışık çalma kapalı",
     "repeatAll": "Hepsini tekrarla",
     "repeatOne": "Tek şarkıyı tekrarla",
-    "repeatOff": "Tekrar kapalı"
+    "repeatOff": "Tekrar kapalı",
+    "label": "Oynatıcı",
+    "open": "Oynatıcıyı aç",
+    "seek": "Konum",
+    "volume": "Ses düzeyi",
+    "playingFrom": "Çalınan yer",
+    "resume": "Sürdür: {name}"
   },
   "playbackMode": {
     "replayAll": "Listeyi tekrarla",
     "playOnlyCurrent": "Sadece şuanki şarkıyı çal",
     "stopWhenEnds": "Liste bitince dur",
     "playRandom": "Rastgele çal"
-  },
-  "nav": {
-    "queue": "Sıra"
   },
   "stats": {
     "songOne": "{n} şarkı",
@@ -101,7 +100,7 @@
   },
   "queue": {
     "empty": "Bu çalma listesi boş.",
-    "remove": "Sıradan kaldır",
+    "remove": "Sıradan çıkar",
     "downloading": "İndiriliyor...",
     "ready": "Hazır",
     "error": "Hata",
@@ -129,7 +128,26 @@
     "moveNamed": "{title} şarkısını taşı (sürükle ya da yukarı / aşağı tuşlarına bas)",
     "moveHint": "Sıralamak için sürükle (ya da odaklanıp ↑ / ↓ tuşlarına bas)",
     "removeNamed": "{title} şarkısını çıkar",
-    "searchLabel": "Listede ara"
+    "searchLabel": "Listede ara",
+    "title": "Sıra",
+    "nowPlaying": "Şimdi çalıyor",
+    "nextInQueue": "Sırada",
+    "nextFrom": "Sonraki: {name}",
+    "next": "Sonraki",
+    "clear": "Temizle",
+    "cleared": "Sıra temizlendi",
+    "playNext": "Sıradaki olarak çal",
+    "addToQueue": "Sıraya ekle",
+    "playsNext": "Sırada bu çalacak",
+    "addedToQueue": "Sıraya eklendi",
+    "playNextMany": "Sırada {count} şarkı çalacak",
+    "addedToQueueMany": "{count} şarkı sıraya eklendi",
+    "andMore": "ve {count} şarkı daha",
+    "newShuffle": "Ardından yeni bir karışım gelir",
+    "nothing": "Sırada bir şey yok. Herhangi bir şarkıda “Sıraya ekle”yi kullan.",
+    "leaderChooses": "Ne çalacağını {name} seçiyor.",
+    "notWhileFollowing": "Birlikte dinlerken olmaz",
+    "removeFromQueueNamed": "{title} şarkısını sıradan çıkar"
   },
   "dashboard": {
     "diskUsage": "Disk kullanımı",
@@ -188,14 +206,9 @@
   "social": {
     "resize": "Sohbet ve kişileri yeniden boyutlandır",
     "chat": "Sohbet",
-    "people": "Kişiler",
-    "openChat": "Sohbeti aç",
-    "openPeople": "Kişileri aç",
     "activity": "Etkinlik",
     "activityLong": "İndirme etkinliği",
-    "openActivity": "İndirme etkinliğini aç",
     "cardListenInApp": "Birlikte dinlemek için uygulamayı açın.",
-    "open": "Sohbet ve kişiler",
     "aPlaylist": "bir çalma listesi",
     "lastSeen": "Son görülme {when}",
     "offline": "Çevrimdışı",
@@ -212,7 +225,11 @@
     "cardSelf": "Bu sensin.",
     "cardNeedsApproval": "Birlikte dinlemek için onaylı bir hesap gerekir.",
     "cardOffline": "Çevrimdışı.",
-    "cardIdle": "Şu anda bir şey çalmıyor."
+    "cardIdle": "Şu anda bir şey çalmıyor.",
+    "friends": "Arkadaşlar",
+    "panel": "Arkadaşlar, sıra ve etkinlik",
+    "hide": "Bu paneli gizle",
+    "unread": "{name} ({count} okunmamış)"
   },
   "chat": {
     "delete": "Mesajı sil",
@@ -221,7 +238,9 @@
     "loading": "Yükleniyor…",
     "loadingOlder": "Eski mesajlar yükleniyor…",
     "olderHint": "Eski mesajlar için yukarı kaydır",
-    "sendFailed": "Mesaj gönderilemedi"
+    "sendFailed": "Mesaj gönderilemedi",
+    "placeholder": "Herkese yaz",
+    "send": "Gönder"
   },
   "listen": {
     "listenAlong": "Birlikte dinle",
@@ -261,8 +280,6 @@
     "rename": "Yeniden adlandır"
   },
   "sidebar": {
-    "open": "Çalma listelerini aç",
-    "close": "Çalma listelerini kapat",
     "home": "Ana sayfa",
     "mainNav": "Ana menü",
     "search": "Çalma listelerinde ara",
@@ -282,7 +299,6 @@
     "collapse": "Çalma listelerini daralt",
     "resize": "Çalma listelerini yeniden boyutlandır",
     "filterLabel": "Çalma listelerini filtrele",
-    "filterAll": "Tümü",
     "filterMine": "Benim",
     "showAll": "Tümünü göster",
     "emptyMine": "Henüz çalma listen yok",
@@ -293,7 +309,9 @@
     "sortName": "Ad",
     "sortDate": "Tarih",
     "sortNameLong": "Ad (A–Z)",
-    "sortDateLong": "Oluşturulma tarihi"
+    "sortDateLong": "Oluşturulma tarihi",
+    "sortRecent": "Son çalınan",
+    "sortRecentLong": "Son çalınanlar"
   },
   "addTo": {
     "label": "Çalma listesine ekle",
@@ -316,7 +334,12 @@
     "copyLink": "Bağlantıyı kopyala",
     "copyYoutubeLink": "YouTube bağlantısını kopyala",
     "replaceWith": "Şununla değiştir…",
-    "removeFromPlaylist": "Çalma listesinden kaldır"
+    "removeFromPlaylist": "Çalma listesinden kaldır",
+    "goToArtist": "Sanatçıya git",
+    "goToAlbum": "Albüme git",
+    "markBroken": "Bozuk olarak işaretle",
+    "editReport": "Bildirimi düzenle…",
+    "unmarkBroken": "Bozuk işaretini kaldır"
   },
   "radio": {
     "title": "Radyo",
@@ -513,7 +536,6 @@
     "songs": "Şarkılar",
     "inLibrary": "kütüphanede",
     "repeatHint": "Buradan çalınan şarkı, başka bir şey seçene kadar tekrar eder.",
-    "showMore": "{count} tane daha göster",
     "capped": "{total} sonuçtan en iyi {shown} tanesi. Daraltmak için daha fazla kelime yaz.",
     "libraryFailed": "Kütüphanede aranamadı. Bağlantını kontrol et.",
     "fromYoutube": "YouTube'dan",
@@ -523,7 +545,6 @@
     "youtubeFailed": "YouTube araması çalışmadı. Bağlantını kontrol edip yeniden dene.",
     "youtubeNone": "YouTube “{query}” için bir şey bulamadı.",
     "nothing": "Kütüphanede “{query}” ile eşleşen bir şey yok.",
-    "emptyTitle": "Kütüphanede ara ya da bağlantı yapıştır",
     "emptyHint": "Şarkılar, sanatçılar ve çalma listeleri sen yazdıkça görünür. YouTube'da da aramak için Enter'a bas. YouTube ya da Spotify bağlantısı tam o şarkıyı gösterir; YouTube çalma listesi bağlantısı içe aktarılabilir.",
     "fromLink": "Bağlantıdan",
     "lookingUp": "Bağlantıya bakılıyor…",
@@ -582,7 +603,14 @@
     "countYoutube": "YouTube'dan {count}",
     "fromSearch": "Arama “{query}”",
     "libraryRate": "Şu an çok fazla arama yapıldı. Biraz bekleyip yeniden dene.",
-    "importCreatedFailed": "“{name}” oluşturuldu ama şarkıları sıraya alınamadı: {error}. Yeniden içine aktar."
+    "importCreatedFailed": "“{name}” oluşturuldu ama şarkıları sıraya alınamadı: {error}. Yeniden içine aktar.",
+    "kindAll": "Tümü",
+    "kinds": "Göster",
+    "showAllSongs": "Bütün şarkıları göster",
+    "nothingKind": "{kind}: “{query}” ile eşleşen bir şey yok.",
+    "recent": "Son aramalar",
+    "browse": "Göz at",
+    "forget": "{name} aramasını sil"
   },
   "login": {
     "signIn": "Giriş yap",
@@ -692,6 +720,96 @@
     "count": "En çok şarkı"
   },
   "albums": {
-    "title": "Albümler"
+    "title": "Albümler",
+    "kind": "Albüm",
+    "one": "1 albüm",
+    "count": "{count} albüm",
+    "search": "Albüm ara",
+    "noMatch": "“{query}” ile eşleşen albüm yok",
+    "empty": "Henüz albüm yok. Bir albüm, iki şarkısı kütüphanede olunca burada görünür.",
+    "loadFailed": "Albümler yüklenemedi",
+    "notFound": "Bu albüm kütüphanede yok",
+    "all": "Bütün albümler"
+  },
+  "library": {
+    "title": "Kütüphane",
+    "search": "Ad, sanatçı, albüm ara",
+    "sortRecent": "Son eklenenler",
+    "matchCount": "{count} sonuç",
+    "loadFailed": "Kütüphane yüklenemedi",
+    "empty": "Kütüphane boş.",
+    "emptyHint": "Şarkılar yüklendikçe burada görünür.",
+    "noBroken": "Değiştirilmesi gereken şarkı yok.",
+    "noBrokenHint": "Menüsünden bozuk olarak işaretlenen şarkılar burada görünür.",
+    "brokenHint": "Birinin bozuk olarak işaretlediği şarkılar. Şarkının sesi değiştirilince bildirimleri silinir.",
+    "addNamed": "{title} şarkısını bu listeye ekle",
+    "addAgain": "{title} bu listede var. Yeniden ekle",
+    "uploadedBy": "{worker} ({name}) yükledi",
+    "askedBy": "{name} istedi",
+    "requestedBy": "{name} istedi",
+    "requestsHint": "Birinin istediği, henüz kütüphanede olmayan şarkılar. Yüklenen şarkı, istendiği listeye eklenir.",
+    "requestStatus": "İstek durumu",
+    "statusWaiting": "Bekleyen",
+    "statusUploaded": "Yüklenen",
+    "statusNotFound": "Bulunamayan",
+    "statusAll": "Tümü",
+    "waiting": "bekliyor",
+    "uploaded": "yüklendi",
+    "notFound": "bulunamadı",
+    "unknownSong": "Bilinmeyen şarkı",
+    "noRequests": "Bekleyen şarkı yok. İstenen ama kütüphanede olmayan şarkılar burada görünür.",
+    "requestsFailed": "İstekler yüklenemedi: {error}",
+    "tabRequests": "İstekler",
+    "tabDownloads": "İndirmeler",
+    "tabBroken": "Bozuk",
+    "sections": "Kütüphane bölümleri",
+    "downloadTitle": "Şarkı indir",
+    "downloadPlaceholder": "YouTube veya Spotify bağlantısı ya da sanatçı – ad",
+    "downloadHint": "Bir YouTube video veya çalma listesi bağlantısı, bir Spotify şarkı bağlantısı ya da bir arama. Bir indirici (evinde la worker çalıştıran biri) onu indirip kütüphaneye yükler.",
+    "downloadTo": "Şuraya ekle",
+    "downloadButton": "İndir",
+    "yourDownloads": "İndirmelerin"
+  },
+  "home": {
+    "friends": "Dinleyen arkadaşlar",
+    "jumpBackIn": "Kaldığın yerden",
+    "recentlyAdded": "Son eklenenler"
+  },
+  "profile": {
+    "title": "Profil"
+  },
+  "jobs": {
+    "empty": "Henüz bir şey yok. Burada başlattığın indirmeler ve bir listede istediğin şarkılar burada görünür.",
+    "aDownloader": "bir indirici",
+    "waitingOld": "İndirici bekleniyor: çevrimiçi olanlar şarkı değiştirmek için çok eski (la 0.2.0 veya yenisi)",
+    "waitingNone": "İndirici bekleniyor: şu anda çevrimiçi olan yok",
+    "queued": "Sırada",
+    "queuedBusy": "Sırada: bütün indiriciler meşgul",
+    "downloadingOn": "{worker} indiriyor",
+    "replaced": "Ses değiştirildi",
+    "done": "Bitti",
+    "doneMany": "Bitti: {uploaded} yüklendi, {skipped} zaten kütüphanede, {failed} başarısız",
+    "inLibrary": "Kütüphanede",
+    "addedTo": "{playlist} listesine eklendi",
+    "failedPrefix": "Başarısız",
+    "couldNot": "indirilemedi",
+    "cancelledText": "İptal edildi",
+    "fromReplace": "Bu şarkı bir bağlantıdan değiştiriliyor",
+    "fromRequest": "Bir listede istendi",
+    "spotify": "Spotify şarkısı",
+    "oneOnline": "1 indirici çevrimiçi",
+    "nOnline": "{count} indirici çevrimiçi",
+    "noneOnline": "Çevrimiçi indirici yok. İşler, biri la worker çalıştırana kadar bekler.",
+    "libraryOnly": "Yalnızca kütüphane",
+    "needInput": "Bir YouTube veya Spotify bağlantısı yapıştır ya da aranacak şarkıyı yaz.",
+    "queuedWaiting": "Sıraya alındı. Bir indirici çevrimiçi olunca başlar",
+    "downloadQueued": "İndirme sıraya alındı",
+    "badge": {
+      "queued": "bekliyor",
+      "assigned": "indiriliyor",
+      "done": "bitti",
+      "failed": "başarısız",
+      "cancelled": "iptal"
+    }
   }
 }

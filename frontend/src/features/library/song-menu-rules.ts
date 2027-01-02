@@ -24,6 +24,34 @@ export interface SourceSubmenu {
 /** Where a song menu was opened. */
 export type SongMenuContext = 'playlist' | 'library' | 'radio' | 'artist' | 'player';
 
+/** What a song menu can hold. */
+export type SongMenuKey = 'removeFromQueue' | 'playNext' | 'addToQueue' | 'addToPlaylist' | 'goToArtist' | 'goToAlbum' | 'source' | 'broken' | 'replace' | 'removeFromPlaylist';
+
+export interface SongMenuFacts {
+  inQueue: boolean;
+  inLibrary: boolean;
+  artists: number;
+  hasAlbum: boolean;
+  hasSource: boolean;
+  removable: boolean;
+}
+
+/**
+ * The song menu's order, the same everywhere (DESIGN.md 5.7), as groups with a
+ * divider between them. A song that is not in the library keeps Play next, Add to
+ * queue, Add to playlist and Mark as broken, disabled: there is nothing to play yet.
+ */
+export function songMenuGroups(f: SongMenuFacts): SongMenuKey[][] {
+  const groups: (SongMenuKey | false)[][] = [
+    [f.inQueue && 'removeFromQueue'],
+    ['playNext', 'addToQueue', 'addToPlaylist'],
+    [f.artists > 0 && 'goToArtist', f.hasAlbum && 'goToAlbum', f.hasSource && 'source'],
+    ['broken', f.inLibrary && 'replace'],
+    [f.removable && 'removeFromPlaylist'],
+  ];
+  return groups.map((g) => g.filter((k): k is SongMenuKey => !!k)).filter((g) => g.length);
+}
+
 export interface SongMenuRow {
   context: SongMenuContext;
   entryId?: string | null;

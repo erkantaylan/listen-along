@@ -9,13 +9,15 @@ export const BAR_HEIGHT = 56;
 /** scroller: the element that scrolls; its .page-bar reacts to the .page-head in it leaving the view. */
 export function setupPageBar(scroller: HTMLElement): void {
   const bar = scroller.querySelector<HTMLElement>('.page-bar');
-  const head = scroller.querySelector<HTMLElement>('.page-head');
-  if (!bar || !head) return;
+  // The library's scroller has two headers, one at a time: its own and an album's.
+  const heads = [...scroller.querySelectorAll<HTMLElement>('.page-head')];
+  const shownHead = (): HTMLElement => heads.find((h) => h.offsetParent !== null) || heads[0];
+  if (!bar || !heads.length) return;
   const name = bar.querySelector<HTMLElement>('.page-bar-name');
   const play = bar.querySelector<HTMLButtonElement>('.page-bar-play');
   let on: boolean | null = null;
   const sync = (): void => {
-    const next = scroller.scrollTop > 0 && head.getBoundingClientRect().bottom <= scroller.getBoundingClientRect().top + BAR_HEIGHT + 4;
+    const next = scroller.scrollTop > 0 && shownHead().getBoundingClientRect().bottom <= scroller.getBoundingClientRect().top + BAR_HEIGHT + 4;
     if (next === on) return;
     on = next;
     bar.classList.toggle('is-stuck', next);
@@ -23,7 +25,7 @@ export function setupPageBar(scroller: HTMLElement): void {
     if (play) play.tabIndex = next ? 0 : -1;
   };
   scroller.addEventListener('scroll', sync, { passive: true });
-  if (window.ResizeObserver) new ResizeObserver(sync).observe(head);
+  if (window.ResizeObserver) { const observer = new ResizeObserver(sync); heads.forEach((h) => observer.observe(h)); }
   sync();
 }
 

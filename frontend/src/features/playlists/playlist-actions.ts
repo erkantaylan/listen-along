@@ -8,7 +8,10 @@
 import { escapeHtml, showToast, t, trapFocus, copyToClipboard } from '../../shared/ui.ts';
 import { playlistPath } from '../../router.ts';
 import type { MenuItem } from '../../shared/context-menu.ts';
-import type { PlaylistSummary, Visibility } from '../../shared/types.ts';
+import { player } from '../../player/player.ts';
+import { queueSongs } from '../../player/queue-panel.ts';
+import { inShownOrder } from '../queue/queue-sort.ts';
+import type { PlaylistSongsResponse, PlaylistSummary, QueueEntry, Visibility } from '../../shared/types.ts';
 
 // A playlist as the menu and dialogs read it: a /api/playlists item, or the
 // playlist page's own { id, name, visibility, canManage } (playlist.ts).
@@ -68,6 +71,8 @@ const TRASH_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="tru
 const LINK_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/></svg>';
 const PIN_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg>';
 const DOWNLOAD_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>';
+const NEXT_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm13-1v8l6-4z"/></svg>';
+const QUEUE_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/></svg>';
 const INFO_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg>';
 const CLEAR_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 11v2h10v-2H7zm5-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg>';
 const PLAY_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
@@ -77,7 +82,7 @@ export function privateBadgeHtml(extraClass = ''): string {
   return `<span class="badge badge-subtle theme-secondary playlist-private-badge ${extraClass}">${LOCK_SVG.replace('<svg ', '<svg class="icon-sm" ')}${escapeHtml(t('landing.private', 'Private'))}</span>`;
 }
 
-const api = <T = unknown>(id: string, init: RequestInit): Promise<T> => fetch(`/api/playlists/${encodeURIComponent(id)}`, { credentials: 'same-origin', ...init })
+const api = <T = unknown>(id: string, init: RequestInit): Promise<T> => fetch(`/api/playlists/${id.split('/').map(encodeURIComponent).join('/')}`, { credentials: 'same-origin', ...init })
   .then(async (res) => {
     const body = await res.json().catch(() => ({})) as T & { error?: string };
     if (!res.ok) { const err: ApiError = new Error(body.error || 'Request failed'); err.status = res.status; throw err; }
@@ -89,6 +94,21 @@ export function setPlaylistVisibility(id: string, visibility: Visibility): Promi
     .catch(() => { showToast(t('playlistVisibilityError', 'Failed to update visibility'), 'error'); return null; });
 }
 
+// All songs of a playlist the library has, in the order its page shows.
+async function queuePlaylist(pl: PlaylistMenuTarget, where: 'next' | 'last'): Promise<void> {
+  try {
+    const { songs } = await api<PlaylistSongsResponse>(`${pl.id}/songs`, {});
+    const entries: QueueEntry[] = songs.filter((s) => s.available !== false).map((s) => ({
+      id: s.entry_id, url: s.url, title: s.artist && !s.title.endsWith(` - ${s.artist}`) ? `${s.title} - ${s.artist}` : s.title,
+      duration: s.duration_sec || 0, addedBy: s.added_by || '', thumbnail: s.thumbnail, artistName: s.artist, addedAt: s.added_at || 0,
+    }));
+    if (entries.length) queueSongs(inShownOrder(pl.id, entries), where);
+    else showToast(t('landing.emptyPlaylist', 'This playlist has no songs yet'), 'info');
+  } catch (err) {
+    showToast((err as Error).message || t('error.generic', 'Something went wrong'), 'error');
+  }
+}
+
 /**
  * ⋮ menu items for a playlist.
  * hooks: { onPlay?, onTogglePin?, onChanged(info), onDeleted(), returnFocus }
@@ -96,6 +116,14 @@ export function setPlaylistVisibility(id: string, visibility: Visibility): Promi
 export function playlistMenuItems(pl: PlaylistMenuTarget, hooks: PlaylistMenuHooks = {}): MenuItem[] {
   const items: MenuItem[] = [];
   if (hooks.onPlay && (pl.songCount as number) > 0) items.push({ label: t('playlistMenu.play', 'Play'), icon: PLAY_SVG, onSelect: hooks.onPlay });
+  if ((pl.songCount as number) > 0) {
+    const off = player.driver ? { disabled: true, description: t('queue.notWhileFollowing', 'Not while listening along') } : {};
+    items.push({ label: t('queue.playNext', 'Play next'), icon: NEXT_SVG, ...off, onSelect: () => queuePlaylist(pl, 'next') });
+    items.push({ label: t('queue.addToQueue', 'Add to queue'), icon: QUEUE_SVG, ...off, onSelect: () => queuePlaylist(pl, 'last') });
+  }
+  if (hooks.onDownload) {
+    items.push({ label: hooks.downloading ? t('playlistMenu.stopDownload', 'Stop downloading') : t('playlistMenu.downloadAll', 'Download all'), icon: DOWNLOAD_SVG, onSelect: hooks.onDownload });
+  }
   if (hooks.onTogglePin) {
     items.push({ label: pl.pinnedByMe ? t('sidebar.unpin', 'Unpin playlist') : t('playlist.pinPlaylist', 'Pin playlist'), icon: PIN_SVG, onSelect: hooks.onTogglePin });
   }
@@ -104,9 +132,6 @@ export function playlistMenuItems(pl: PlaylistMenuTarget, hooks: PlaylistMenuHoo
     label: t('playlistMenu.copyLink', 'Copy link'), icon: LINK_SVG,
     onSelect: () => copyToClipboard(`${window.location.origin}${playlistPath(pl.id)}`),
   });
-  if (hooks.onDownload) {
-    items.push({ label: hooks.downloading ? t('playlistMenu.stopDownload', 'Stop downloading') : t('playlistMenu.downloadAll', 'Download all'), icon: DOWNLOAD_SVG, onSelect: hooks.onDownload });
-  }
   if (pl.canManage || hooks.onDetails) items.push({ divider: true });
   if (pl.canManage) {
     const priv = pl.visibility === 'private';

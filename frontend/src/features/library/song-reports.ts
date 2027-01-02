@@ -9,14 +9,24 @@
 //   opens a popover with the report count, reasons and reporters.
 // - songMenuItems(): the menu items for one song. Add new song actions here.
 // - bindSongMenu(): context menu on rows of a list.
-import { showToast, t, copyToClipboard } from '../../shared/ui.ts';
+import { navigateTo, showToast, t, copyToClipboard } from '../../shared/ui.ts';
+import { coverHtml } from '../../shared/covers.ts';
+import { artistPath } from '../../router.ts';
+import { player } from '../../player/player.ts';
+import { queueSongs } from '../../player/queue-panel.ts';
+import { isFullPlayerOpen } from '../../player/full-player.ts';
+import { leaveOverlays } from '../../shared/overlay-history.ts';
+import { artistsOf } from '../artists/artist-credit.ts';
+import { albumOf } from './album-store.ts';
+import { albumPath } from './albums.ts';
 import { bindContextMenu, openContextMenu, closeContextMenu, isContextMenuOpen } from '../../shared/context-menu.ts';
 import { addToPlaylistItem } from '../playlists/add-to-playlist.ts';
 import { openReplaceDialog } from './replace-dialog.ts';
-import { songSourceLink, sourceSubmenu } from './song-menu-rules.ts';
+import { songMenuGroups, songSourceLink, sourceSubmenu } from './song-menu-rules.ts';
+import type { SongMenuKey } from './song-menu-rules.ts';
 import { maybeById } from '../../shared/dom.ts';
 import type { MenuItem } from '../../shared/context-menu.ts';
-import type { ApiError, LibraryListResponse, LibrarySong, LibrarySongResponse, SongReport, SongReportResponse } from '../../shared/types.ts';
+import type { ApiError, LibraryListResponse, LibrarySong, LibrarySongResponse, SongReport, SongReportResponse, Track } from '../../shared/types.ts';
 
 /** Which song: a library song id, or a queue / player url (`library:<id>` or a YouTube url). */
 export interface SongRef {
@@ -30,6 +40,11 @@ export interface MenuSong extends SongRef {
   artist?: string | null;
   youtubeId?: string | null;
   sourceUrl?: string | null;
+  /** The song as the player plays it: Play next and Add to queue. */
+  track?: Track | null;
+  album?: string | null;
+  /** Only on a row of the queue: out of it. */
+  onRemoveFromQueue?: (() => void) | null;
   /** Only on a playlist row the viewer may edit (song-menu-rules.ts canRemoveFromPlaylist). */
   onRemove?: (() => void) | null;
 }
@@ -344,6 +359,10 @@ const ICONS = {
   link: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.9 12a3.1 3.1 0 0 1 3.1-3.1h4V7H7a5 5 0 0 0 0 10h4v-1.9H7A3.1 3.1 0 0 1 3.9 12zM8 13h8v-2H8v2zm9-6h-4v1.9h4a3.1 3.1 0 0 1 0 6.2h-4V17h4a5 5 0 0 0 0-10z"/></svg>',
   broken: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>',
   unmark: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.47 2 2 6.47 2 12s4.47 10 10 10 10-4.47 10-10S17.53 2 12 2zm5 13.59L15.59 17 12 13.41 8.41 17 7 15.59 10.59 12 7 8.41 8.41 7 12 10.59 15.59 7 17 8.41 13.41 12 17 15.59z"/></svg>',
+  next: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm13-1v8l6-4z"/></svg>',
+  queue: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/></svg>',
+  artist: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>',
+  album: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z"/></svg>',
   replace: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.99 11 3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/></svg>',
   source: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 14H4V6h16v12zM9.5 8.5v7l6-3.5-6-3.5z"/></svg>',
   remove: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 11v2h10v-2H7zm5-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg>',
@@ -384,55 +403,76 @@ function sourceItems(link: ReturnType<typeof songSourceLink>): MenuItem[] {
   }];
 }
 
-// Last, apart from the rest: only on rows of a playlist the viewer may edit
-// (the row's describe() passes onRemove; song-menu-rules.ts decides).
-function removeItems(song: MenuSong): MenuItem[] {
-  if (typeof song.onRemove !== 'function') return [];
-  return [
-    { divider: true },
-    { label: t('songMenu.removeFromPlaylist', 'Remove from playlist'), icon: ICONS.remove, theme: 'danger', onSelect: song.onRemove },
-  ];
+// Out of the full player the sheet goes first, so Back does not pass it again.
+const goTo = (path: string): void => { if (isFullPlayerOpen()) leaveOverlays(() => navigateTo(path)); else navigateTo(path); };
+
+function artistItem(credit: string | null | undefined): MenuItem | null {
+  const artists = artistsOf(credit);
+  const label = t('songMenu.goToArtist', 'Go to artist');
+  if (!artists.length) return null;
+  if (artists.length === 1) return { label, icon: ICONS.artist, onSelect: () => goTo(artistPath(artists[0].key)) };
+  return {
+    label,
+    icon: ICONS.artist,
+    submenu: { label, backLabel: t('addTo.back', 'Back'), items: () => artists.map((a) => ({ label: a.name, onSelect: () => goTo(artistPath(a.key)) })) },
+  };
 }
 
 /**
- * Menu items for one song. song: { songId?, url?, title, artist, youtubeId?,
- * sourceUrl?, onRemove? } (onRemove: a playlist row the viewer may edit).
- * Resolves the library song first (a playlist entry may be a YouTube url).
+ * Menu items for one song, in the one order of song-menu-rules.ts songMenuGroups.
+ * song: { songId?, url?, title, artist, youtubeId?, sourceUrl?, track?, onRemove?,
+ * onRemoveFromQueue? }. Resolves the library song first (a playlist entry may be a
+ * YouTube url).
  */
 export async function songMenuItems(song: MenuSong, { returnFocus = null }: { returnFocus?: HTMLElement | null } = {}): Promise<MenuItem[]> {
-  const items: MenuItem[] = [{ header: song.title || 'Song' }];
   const songId = await resolveSongId(song);
-  if (!songId) {
-    items.push(addToPlaylistItem({}));
-    items.push(...sourceItems(songSourceLink(song)));
-    items.push({ divider: true });
-    items.push({ label: 'Mark as broken', icon: ICONS.broken, description: 'It can be reported once it is uploaded', disabled: true });
-    items.push(...removeItems(song));
-    return items;
-  }
   // The row may not know them: a queue entry is only a url, the player a track.
-  const details = song.youtubeId || song.sourceUrl ? {} : await loadSongDetails(songId);
+  const details = songId && (!(song.youtubeId || song.sourceUrl) || song.album === undefined) ? await loadSongDetails(songId) : {};
   const known = { youtubeId: song.youtubeId || details.youtube_id, sourceUrl: song.sourceUrl || details.source_url, url: song.url };
-  items.push(addToPlaylistItem({ ...known, songId, title: song.title }));
-  items.push(...sourceItems(songSourceLink(known)));
-  items.push({ divider: true });
-  const reports = reportsFor({ songId });
-  const mine = reports.find((r) => r.mine);
-  const target = { songId, title: song.title, artist: song.artist, returnFocus };
-  if (mine) {
-    items.push({ label: 'Edit broken report…', icon: ICONS.edit, description: reasonText(mine), onSelect: () => openReportDialog({ ...target, current: mine }) });
-    items.push({ label: 'Unmark broken', icon: ICONS.unmark, onSelect: () => unmarkBroken(songId) });
-  } else {
-    items.push({
-      label: 'Mark as broken',
-      icon: ICONS.broken,
-      description: reports.length ? `Already reported by ${reports.length} ${reports.length === 1 ? 'person' : 'people'}` : undefined,
-      onSelect: () => openReportDialog(target),
-    });
-  }
-  items.push({ label: t('songMenu.replaceWith', 'Replace with…'), icon: ICONS.replace, onSelect: () => openReplaceDialog({ songId, returnFocus }) });
-  items.push(...removeItems(song));
-  return items;
+  const link = songSourceLink(songId ? known : song);
+  const album = albumOf(song.album ?? details.album, song.artist || details.artist);
+  const goToArtist = artistItem(song.artist || details.artist);
+  const reports = songId ? reportsFor({ songId }) : [];
+  const mine = reports.find((rep) => rep.mine);
+  const target = { songId: songId || '', title: song.title, artist: song.artist, returnFocus };
+  // Following someone there is no queue: they choose what plays.
+  const track = songId && song.track && !player.driver ? song.track : null;
+  const noQueue = !songId ? t('addTo.notYet', 'Not in the library yet') : player.driver ? t('queue.notWhileFollowing', 'Not while listening along') : undefined;
+
+  const items: Record<SongMenuKey, () => MenuItem[]> = {
+    removeFromQueue: () => [{ label: t('queue.remove', 'Remove from queue'), icon: ICONS.remove, onSelect: song.onRemoveFromQueue as () => void }],
+    playNext: () => [{ label: t('queue.playNext', 'Play next'), icon: ICONS.next, disabled: !track, description: noQueue, onSelect: () => queueSongs([track as Track], 'next') }],
+    addToQueue: () => [{ label: t('queue.addToQueue', 'Add to queue'), icon: ICONS.queue, disabled: !track, onSelect: () => queueSongs([track as Track], 'last') }],
+    addToPlaylist: () => [addToPlaylistItem(songId ? { ...known, songId, title: song.title } : {})],
+    goToArtist: () => [goToArtist as MenuItem],
+    goToAlbum: () => [{ label: t('songMenu.goToAlbum', 'Go to album'), icon: ICONS.album, onSelect: () => goTo(albumPath((album as { key: string }).key)) }],
+    source: () => sourceItems(link),
+    broken: () => {
+      if (!songId) return [{ label: t('songMenu.markBroken', 'Mark as broken'), icon: ICONS.broken, disabled: true }];
+      if (mine) {
+        return [
+          { label: t('songMenu.editReport', 'Edit broken report…'), icon: ICONS.edit, description: reasonText(mine), onSelect: () => openReportDialog({ ...target, current: mine }) },
+          { label: t('songMenu.unmarkBroken', 'Unmark broken'), icon: ICONS.unmark, onSelect: () => unmarkBroken(songId) },
+        ];
+      }
+      return [{
+        label: t('songMenu.markBroken', 'Mark as broken'),
+        icon: ICONS.broken,
+        description: reports.length ? `Already reported by ${reports.length} ${reports.length === 1 ? 'person' : 'people'}` : undefined,
+        onSelect: () => openReportDialog(target),
+      }];
+    },
+    replace: () => [{ label: t('songMenu.replaceWith', 'Replace with…'), icon: ICONS.replace, onSelect: () => openReplaceDialog({ songId: songId as string, returnFocus }) }],
+    removeFromPlaylist: () => [{ label: t('songMenu.removeFromPlaylist', 'Remove from playlist'), icon: ICONS.remove, theme: 'danger', onSelect: song.onRemove as () => void }],
+  };
+  const groups = songMenuGroups({
+    inQueue: !!song.onRemoveFromQueue, inLibrary: !!songId, artists: goToArtist ? 1 : 0, hasAlbum: !!album,
+    hasSource: !!sourceSubmenu(link), removable: typeof song.onRemove === 'function',
+  });
+  return [
+    { header: song.title || t('library.unknownSong', 'Unknown song'), sub: song.artist || '', cover: coverHtml({ ...known, artist: song.artist, thumbnail: song.track?.thumbnail }) },
+    ...groups.flatMap((g, i) => [...(i ? [{ divider: true }] : []), ...g.flatMap((k) => items[k]())]),
+  ];
 }
 
 /**

@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PlaylistSummary } from '../../shared/types.ts';
 import {
-  foldText, matchesQuery, groupPlaylists, matchesFilter, arrangePlaylists, playlistCoverIndex, playlistInitials, COVER_COLOURS,
+  sortPlaylists, foldText, matchesQuery, groupPlaylists, matchesFilter, arrangePlaylists, playlistCoverIndex, playlistInitials, COVER_COLOURS,
 } from './playlist-filter.ts';
 import type { ArrangedPlaylists, FilterablePlaylist } from './playlist-filter.ts';
 
@@ -130,5 +130,19 @@ describe('rail avatars (playlistInitials)', () => {
     assert.equal(playlistInitials('🎸 rock'), '🎸R');
     assert.equal(playlistInitials(''), '?');
     assert.equal(playlistInitials(null), '?');
+  });
+});
+
+describe('sidebar sort: recently played', () => {
+  const list = [
+    { id: 'old', name: 'B', createdAt: 1, isOwner: true }, { id: 'new', name: 'A', createdAt: 9, isOwner: true },
+    { id: 'played', name: 'C', createdAt: 2, isOwner: false }, { id: 'latest', name: 'D', createdAt: 3, isOwner: true },
+  ];
+  const lastPlayed = (id: string) => ({ played: 50, latest: 100 } as Record<string, number>)[id] ?? null;
+  it('the last played first, the rest by date, one list under Pinned', () => {
+    assert.deepEqual(sortPlaylists(list, 'recent', undefined, lastPlayed).map((p) => p.id), ['latest', 'played', 'new', 'old']);
+    const { groups } = arrangePlaylists(list, { sort: 'recent', lastPlayed });
+    assert.deepEqual(groups.map((g) => g.key), ['rest']);
+    assert.deepEqual(groups[0].rows.map((p) => p.id), ['latest', 'played', 'new', 'old']);
   });
 });

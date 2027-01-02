@@ -7,7 +7,7 @@ import type { ApiError, LibrarySong, PickVideo } from '../../shared/types.ts';
 import type { Route } from '../../router.ts';
 
 // What the library section shows at first, and at most ("Show more").
-export const SONGS_SHOWN = 10;
+export const SONGS_SHOWN = 6;
 export const SONGS_MAX = 50;
 // Artists and playlists: a short list each.
 export const ARTISTS_MAX = 6;

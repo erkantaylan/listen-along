@@ -21,7 +21,9 @@ const lang = (): string => (window.i18n && window.i18n.getLanguage ? window.i18n
 let open = false;
 
 function panel(): HTMLElement { return byId('sound-panel'); }
-function button(): HTMLButtonElement { return byId<HTMLButtonElement>('sound-btn'); }
+// The bar's button and the full player's; the one pressed gets focus back.
+const buttons = (): HTMLButtonElement[] => ['sound-btn', 'fp-sound'].map((id) => byId<HTMLButtonElement>(id));
+let opener: HTMLButtonElement | null = null;
 
 /** Is anything on that changes how music sounds (the button's dot)? */
 function effectsActive(): boolean {
@@ -108,15 +110,16 @@ function render(): void {
 
   const active = effectsActive();
   const sleeping = sleepTimer().kind !== 'off';
-  const btn = button();
-  const dot = btn.querySelector<HTMLElement>('[data-sound-dot]');
-  if (dot) dot.hidden = !active;
-  const moon = btn.querySelector<SVGElement>('[data-sound-sleep]');
-  if (moon) moon.toggleAttribute('hidden', !sleeping);
   let label = active ? t('sound.openActive', 'Sound settings (changed)') : t('sound.open', 'Sound settings');
   if (sleeping) label += ` · ${sleepStatus()}`;
-  btn.setAttribute('aria-label', label);
-  btn.title = label;
+  for (const btn of buttons()) {
+    const dot = btn.querySelector<HTMLElement>('[data-sound-dot]');
+    if (dot) dot.hidden = !active;
+    const moon = btn.querySelector<SVGElement>('[data-sound-sleep]');
+    if (moon) moon.toggleAttribute('hidden', !sleeping);
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+  }
 }
 
 function sleepStatus(): string {
@@ -144,24 +147,27 @@ const tf = (key: string, fallback: string, vars: Record<string, string | number>
 
 function onOutside(e: PointerEvent): void {
   const target = e.target as Node | null;
-  if (!target || panel().contains(target) || button().contains(target)) return;
+  if (!target || panel().contains(target) || opener?.contains(target)) return;
   close({ returnFocus: false });
 }
 
 function onKey(e: KeyboardEvent): void {
   if (e.key !== 'Escape' || e.defaultPrevented) return;
   e.preventDefault();
+  e.stopPropagation(); // the full player under it stays
   close();
 }
 
-export function openSoundPanel(): void {
+export function openSoundPanel(from: HTMLButtonElement = buttons()[0]): void {
   if (open) return;
   open = true;
+  opener = from;
+  panel().classList.toggle('is-over-player', from.id === 'fp-sound');
   render();
   panel().hidden = false;
-  button().setAttribute('aria-expanded', 'true');
+  from.setAttribute('aria-expanded', 'true');
   document.addEventListener('pointerdown', onOutside, true);
-  document.addEventListener('keydown', onKey);
+  document.addEventListener('keydown', onKey, true);
   panel().focus();
 }
 
@@ -169,15 +175,16 @@ export function close({ returnFocus = true }: { returnFocus?: boolean } = {}): v
   if (!open) return;
   open = false;
   panel().hidden = true;
-  button().setAttribute('aria-expanded', 'false');
+  opener?.setAttribute('aria-expanded', 'false');
   document.removeEventListener('pointerdown', onOutside, true);
-  document.removeEventListener('keydown', onKey);
-  if (returnFocus) button().focus();
+  document.removeEventListener('keydown', onKey, true);
+  if (returnFocus) opener?.focus();
+  opener = null;
 }
 
 /** Call once at start-up (signed-in app). */
 export function setupSoundPanel(): void {
-  button().addEventListener('click', () => (open ? close() : openSoundPanel()));
+  for (const btn of buttons()) btn.addEventListener('click', () => (open ? close() : openSoundPanel(btn)));
   byId('sound-close').addEventListener('click', () => close());
 
   const speed = byId<HTMLInputElement>('sound-speed');

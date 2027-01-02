@@ -1,5 +1,6 @@
 // The song menu's pure rules (song-menu-rules.ts): Source ▸ and Remove from playlist.
 // (Moved from backend/src/song-menu-rules.test.js.)
+import { songMenuGroups } from './song-menu-rules.ts';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import * as m from './song-menu-rules.ts';
@@ -55,5 +56,17 @@ describe('song-menu-rules: canRemoveFromPlaylist', () => {
     assert.equal(m.canRemoveFromPlaylist(row, { ...page, queuePlaylistId: 'p2' }), false);
     assert.equal(m.canRemoveFromPlaylist({ context: 'playlist' }, page), false);
     assert.equal(m.canRemoveFromPlaylist(row, null), false);
+  });
+});
+
+describe('song menu: one order everywhere', () => {
+  const all = { inQueue: false, inLibrary: true, artists: 1, hasAlbum: true, hasSource: true, removable: false };
+  it('groups, in order', () => {
+    assert.deepEqual(songMenuGroups(all), [['playNext', 'addToQueue', 'addToPlaylist'], ['goToArtist', 'goToAlbum', 'source'], ['broken', 'replace']]);
+    assert.deepEqual(songMenuGroups({ ...all, inQueue: true })[0], ['removeFromQueue']);
+    assert.deepEqual(songMenuGroups({ ...all, removable: true }).at(-1), ['removeFromPlaylist']);
+  });
+  it('leaves out what a song has not got, and never an empty group', () => {
+    assert.deepEqual(songMenuGroups({ inQueue: false, inLibrary: false, artists: 0, hasAlbum: false, hasSource: false, removable: false }), [['playNext', 'addToQueue', 'addToPlaylist'], ['broken']]);
   });
 });

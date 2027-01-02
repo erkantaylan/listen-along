@@ -6,6 +6,8 @@
 import { state } from '../../shared/state.ts';
 import { showToast, t } from '../../shared/ui.ts';
 import { byId, maybeById } from '../../shared/dom.ts';
+import { coverHtml } from '../../shared/covers.ts';
+import { setChipCount } from './library.ts';
 import { pickSongs } from '../picker/pick-dialog.ts';
 import { jobPayload } from '../picker/pick-rules.ts';
 import type {
@@ -72,7 +74,7 @@ function youtubeIdOf(text: string | null): string | null {
 
 export function thumbHtml(job: Pick<ActivityRow, 'kind' | 'input'>, cls = 'libpage-thumb'): string {
   const yt = job.kind === 'video' ? youtubeIdOf(job.input) : null;
-  if (yt) return `<img class="app-thumb ${cls}" src="https://i.ytimg.com/vi/${encodeURIComponent(yt)}/default.jpg" alt="" loading="lazy">`;
+  if (yt) return coverHtml({ youtubeId: yt }, cls);
   const icon = job.kind === 'playlist'
     ? '<path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/>'
     : '<path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>';
@@ -80,7 +82,7 @@ export function thumbHtml(job: Pick<ActivityRow, 'kind' | 'input'>, cls = 'libpa
 }
 
 function workerLabel(w: DownloadJob['worker'] | undefined): string {
-  if (!w) return 'a downloader';
+  if (!w) return t('jobs.aDownloader', 'a downloader');
   return w.owner ? `${w.name} (${w.owner})` : w.name;
 }
 
@@ -89,25 +91,25 @@ export function jobStatusText(job: StatusJob, workers: WorkerCounts = dl.workers
   switch (job.status) {
     case 'queued':
       // An older downloader cannot run these: it may be online and still no help.
-      if (job.replace && workers.online && !workers.can_replace) return 'Waiting for a downloader — the ones online are too old to replace songs (la 0.2.0 or newer)';
-      if (!workers.online) return 'Waiting for a downloader — none is online right now';
-      return workers.idle ? 'Queued' : 'Queued — every downloader is busy';
+      if (job.replace && workers.online && !workers.can_replace) return t('jobs.waitingOld', 'Waiting for a downloader: the ones online are too old to replace songs (la 0.2.0 or newer)');
+      if (!workers.online) return t('jobs.waitingNone', 'Waiting for a downloader: none is online right now');
+      return workers.idle ? t('jobs.queued', 'Queued') : t('jobs.queuedBusy', 'Queued: every downloader is busy');
     case 'assigned':
-      return `Downloading on ${workerLabel(job.worker)}${job.progress ? ` · ${job.progress}` : ''}`;
+      return `${tf('jobs.downloadingOn', 'Downloading on {worker}', { worker: workerLabel(job.worker) })}${job.progress ? ` · ${job.progress}` : ''}`;
     case 'done': {
-      if (job.replace) return `Replaced the audio${job.worker ? ` · by ${workerLabel(job.worker)}` : ''}`;
+      if (job.replace) return `${t('jobs.replaced', 'Replaced the audio')}${job.worker ? ` · ${workerLabel(job.worker)}` : ''}`;
       const s = job.summary;
-      let what = 'Done';
-      if (s && s.total > 1) what = `Done: ${s.uploaded} uploaded, ${s.skipped} already in the library${s.failed ? `, ${s.failed} failed` : ''}`;
-      else if (job.song) what = `In the library: ${job.song.title || ''}${job.song.artist ? ` — ${job.song.artist}` : ''}`;
-      else if (job.progress) what = `Done · ${job.progress}`;
-      const by = job.worker ? ` · by ${workerLabel(job.worker)}` : '';
-      return `${what}${by}${job.playlist_name ? ` · added to ${job.playlist_name}` : ''}`;
+      let what = t('jobs.done', 'Done');
+      if (s && s.total > 1) what = tf('jobs.doneMany', 'Done: {uploaded} uploaded, {skipped} already in the library, {failed} failed', { uploaded: s.uploaded, skipped: s.skipped, failed: s.failed || 0 });
+      else if (job.song) what = `${t('jobs.inLibrary', 'In the library')}: ${[job.song.title, job.song.artist].filter(Boolean).join(' · ')}`;
+      else if (job.progress) what = `${what} · ${job.progress}`;
+      const by = job.worker ? ` · ${workerLabel(job.worker)}` : '';
+      return `${what}${by}${job.playlist_name ? ` · ${tf('jobs.addedTo', 'added to {playlist}', { playlist: job.playlist_name })}` : ''}`;
     }
     case 'failed':
-      return `Failed: ${job.error_message || 'could not download'}${job.error_code ? ` (${job.error_code})` : ''}`;
+      return `${t('jobs.failedPrefix', 'Failed')}: ${job.error_message || t('jobs.couldNot', 'could not download')}${job.error_code ? ` (${job.error_code})` : ''}`;
     case 'cancelled':
-      return job.progress ? `Cancelled · ${job.progress}` : 'Cancelled';
+      return job.progress ? `${t('jobs.cancelledText', 'Cancelled')} · ${job.progress}` : t('jobs.cancelledText', 'Cancelled');
     default:
       return job.status;
   }
@@ -121,22 +123,26 @@ export const BADGES: Readonly<Record<JobStatus, readonly [string, string]>> = {
   cancelled: ['theme-secondary', 'cancelled'],
 };
 
+/** A status in the page's language (the Downloads tab, Activity). */
+export const badgeLabel = (status: JobStatus, fallback: string): string => t(`jobs.badge.${status}`, fallback);
+
 function jobHtml(job: DownloadJob): string {
   const [theme, label] = BADGES[job.status] || ['theme-secondary', job.status];
   const title = job.title || job.input;
-  const origin = job.replace ? 'Replacing this song from a link' : job.source === 'request' ? 'Requested in a playlist' : ({ playlist: 'YouTube playlist', video: 'YouTube video', spotify: 'Spotify track', search: 'Search' }[job.kind] || job.kind);
-  const target = job.playlist_name && job.status !== 'done' ? ` · for ${escapeHtml(job.playlist_name)}` : '';
+  const origin = job.replace ? t('jobs.fromReplace', 'Replacing this song from a link') : job.source === 'request' ? t('jobs.fromRequest', 'Asked for in a playlist')
+    : ({ playlist: t('activity.aPlaylist', 'YouTube playlist'), video: t('activity.aVideo', 'YouTube video'), spotify: t('jobs.spotify', 'Spotify track'), search: t('search.title', 'Search') }[job.kind] || job.kind);
+  const target = job.playlist_name && job.status !== 'done' ? ` · ${escapeHtml(tf('activity.forPlaylist', 'for {playlist}', { playlist: job.playlist_name }))}` : '';
   let action = '';
-  if (job.status === 'queued' && (job.source === 'web' || job.source === 'replace')) action = `<button class="btn btn-sm dl-cancel" type="button" data-job="${escapeHtml(job.id)}">Cancel</button>`;
-  else if (job.status === 'failed' || job.status === 'cancelled') action = `<button class="btn btn-sm dl-retry" type="button" data-job="${escapeHtml(job.id)}">Retry</button>`;
-  return `<li class="list-group-item libpage-item dl-item" data-job="${escapeHtml(job.id)}">
+  if (job.status === 'queued' && (job.source === 'web' || job.source === 'replace')) action = `<button class="btn btn-sm dl-cancel" type="button" data-job="${escapeHtml(job.id)}">${escapeHtml(t('landing.cancel', 'Cancel'))}</button>`;
+  else if (job.status === 'failed' || job.status === 'cancelled') action = `<button class="btn btn-sm dl-retry" type="button" data-job="${escapeHtml(job.id)}">${escapeHtml(t('radio.retry', 'Try again'))}</button>`;
+  return `<li class="libpage-item dl-item" data-job="${escapeHtml(job.id)}">
     ${thumbHtml(job)}
     <div class="libpage-info min-w-0">
       <div class="fw-medium text-truncate" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
       <div class="fs-sm fg-2 libpage-meta dl-status">${escapeHtml(jobStatusText(job))}</div>
       <div class="fs-xs fg-3 libpage-meta">${escapeHtml(origin)}${target} · ${escapeHtml(new Date(job.created_at).toLocaleString())}</div>
     </div>
-    <span class="badge badge-subtle ${theme} libpage-badge">${escapeHtml(label)}</span>
+    <span class="badge badge-subtle ${theme} libpage-badge">${escapeHtml(badgeLabel(job.status, label))}</span>
     ${action}
   </li>`;
 }
@@ -147,24 +153,19 @@ function renderWorkers() {
   const w = dl.workers;
   const dot = `<span class="dl-dot${w.online ? ' online' : ''}" aria-hidden="true"></span>`;
   el.innerHTML = w.online
-    ? `${dot}${w.online} downloader${w.online === 1 ? '' : 's'} online${w.busy ? ` (${w.busy} busy)` : ''}`
-    : `${dot}No downloader online — jobs wait until someone runs <code>la worker</code>`;
+    ? `${dot}<span>${escapeHtml(w.online === 1 ? t('jobs.oneOnline', '1 downloader online') : tf('jobs.nOnline', '{count} downloaders online', { count: w.online }))}</span>`
+    : `${dot}<span>${escapeHtml(t('jobs.noneOnline', 'No downloader online. Jobs wait until someone runs la worker.'))}</span>`;
 }
 
-function renderCount() {
-  const el = maybeById('libpage-downloads-count');
-  if (!el) return;
-  const n = dl.jobs.filter((j) => ACTIVE.has(j.status)).length;
-  el.textContent = n ? String(n) : '';
-  el.hidden = !n;
-}
+/** Your jobs that wait or run (the chip's count). */
+export const activeJobCount = (): number => dl.jobs.filter((j) => ACTIVE.has(j.status)).length;
 
 function renderList() {
-  renderCount();
+  setChipCount('downloads', activeJobCount());
   const list = maybeById('dl-list');
   if (!list) return;
   if (!dl.jobs.length) {
-    list.innerHTML = `<li class="list-group-item app-empty libpage-empty">${dl.loaded ? 'Nothing yet. Downloads you start here, and songs you request in a playlist, show up here.' : 'Loading…'}</li>`;
+    list.innerHTML = `<li class="app-empty">${escapeHtml(dl.loaded ? t('jobs.empty', 'Nothing yet. Downloads you start here, and songs you ask for in a playlist, show here.') : t('landing.loading', 'Loading…'))}</li>`;
     return;
   }
   list.innerHTML = dl.jobs.map(jobHtml).join('');
@@ -190,7 +191,7 @@ export async function loadDownloads(): Promise<void> {
   } catch (err) {
     dl.loaded = true;
     const list = maybeById('dl-list');
-    if (list) list.innerHTML = `<li class="list-group-item app-empty libpage-empty">Could not load downloads: ${escapeHtml((err as Error).message)}</li>`;
+    if (list) list.innerHTML = `<li><div class="alert theme-danger" role="alert">${escapeHtml(t('activity.loadFailed', 'Could not load the downloads.'))} ${escapeHtml((err as Error).message)}</div></li>`;
     return;
   }
   renderWorkers();
@@ -203,7 +204,7 @@ async function loadPlaylists() {
   const keep = select.value;
   try {
     const { playlists } = await api<PlaylistListResponse>('GET', '/api/playlists');
-    const opts = ['<option value="">The library only</option>'].concat((playlists || []).map((p) =>
+    const opts = [`<option value="">${escapeHtml(t('jobs.libraryOnly', 'The library only'))}</option>`].concat((playlists || []).map((p) =>
       `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name || p.id)}${p.visibility === 'private' ? ' (private)' : ''}</option>`));
     select.innerHTML = opts.join('');
     const want = keep || state.playlistId || '';
@@ -266,7 +267,7 @@ export function setupDownloads(): void {
     err.hidden = true;
     const input = byId<HTMLInputElement>('dl-input');
     const text = input.value.trim();
-    if (!text) { err.textContent = 'Paste a YouTube or Spotify link, or type a song to search for.'; err.hidden = false; input.focus(); return; }
+    if (!text) { err.textContent = t('jobs.needInput', 'Paste a YouTube or Spotify link, or type a song to search for.'); err.hidden = false; input.focus(); return; }
     const btn = byId<HTMLButtonElement>('dl-submit');
     btn.disabled = true;
     try {
@@ -291,7 +292,7 @@ export function setupDownloads(): void {
         renderWorkers();
         renderList();
         const waiting = !dl.workers.online;
-        if (created.length === 1) showToast(waiting ? 'Queued — it starts when a downloader comes online' : 'Download queued', 'info');
+        if (created.length === 1) showToast(waiting ? t('jobs.queuedWaiting', 'Queued. It starts when a downloader comes online') : t('jobs.downloadQueued', 'Download queued'), 'info');
         else if (waiting) showToast(tf('pick.queuedManyWaiting', '{count} downloads queued. They start when a downloader comes online', { count: created.length }), 'info');
         else showToast(tf('pick.queuedMany', '{count} downloads queued', { count: created.length }), 'info');
       } else if (existing.length === 1) {

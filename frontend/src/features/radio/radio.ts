@@ -21,7 +21,6 @@ import { createListTools, noMatchHtml } from '../../shared/list-tools.ts';
 import type { ListTools } from '../../shared/list-tools.ts';
 import { BAR_HEIGHT, setupPageBar, syncPlayButtons } from '../../shared/page-head.ts';
 import { onArtistIndex } from '../artists/artist-credit.ts';
-import { closeDrawer } from '../playlists/sidebar.ts';
 import { bindSongMenu } from '../library/song-reports.ts';
 import { isUnplayable, unplayableBadgeHtml, onFailuresChange } from '../../player/playback-failures.ts';
 import { createVirtualList } from '../../shared/virtual-list.ts';
@@ -373,7 +372,7 @@ async function applyLibraryChange(): Promise<void> {
   try { fresh = await fetchTracks(); } catch { return; }
   if (load !== page.load) return;
   if (isRadioActive()) {
-    const next = reconcile(player.queue, fresh, currentId());
+    const next = reconcile(player.queue, fresh, player.contextTrack?.libraryId);
     page.order = next;
     player.replaceQueue(CONTEXT, next);
   } else {
@@ -388,7 +387,7 @@ async function applyLibraryChange(): Promise<void> {
 function dropLeftSongs(): void {
   if (!stationIds || !isRadioActive()) return;
   const ids = stationIds;
-  const id = currentId();
+  const id = player.contextTrack?.libraryId;
   const next = page.order.filter((s) => s.libraryId === id || ids.has(s.libraryId));
   if (next.length === page.order.length) return;
   page.order = next;
@@ -414,7 +413,6 @@ export function setupRadio(): void {
   row.addEventListener('click', (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault();
-    closeDrawer();
     navigateTo('/radio');
   });
 
@@ -441,7 +439,7 @@ export function setupRadio(): void {
   bindSongTable({ list, view: listView, play: playAt, before: () => (tools?.query ? tools.input : null) });
   bindSongMenu(list, '.queue-item[data-index]', (el) => {
     const track = page.order[rowIndex(el)];
-    return track ? { songId: track.libraryId, url: track.url, title: track.title, artist: track.artist, youtubeId: track.youtubeId } : null;
+    return track ? { songId: track.libraryId, url: track.url, title: track.title, artist: track.artist, youtubeId: track.youtubeId, track } : null;
   });
 
   // The list ran out: the next round, without the song that just ended on top.

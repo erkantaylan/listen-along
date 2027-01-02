@@ -29,11 +29,17 @@ import { bindContextMenu, closeContextMenu, isContextMenuOpen, openContextMenu }
 import { addSongToPlaylist, confirmDuplicate, openPlaylistChooser } from '../playlists/add-to-playlist.ts';
 import { getPlaylists, isLoaded as playlistsLoaded, loadPlaylists, onPlaylists, scheduleReload } from '../playlists/playlist-store.ts';
 import { groupPlaylists, playlistCoverIndex, playlistInitials } from '../playlists/playlist-filter.ts';
-import { ensureArtists, coverUrl, songCountText } from '../artists/artists.ts';
+import { ensureArtists, songCountText } from '../artists/artists.ts';
 import { importPlaylist } from '../picker/pick-dialog.ts';
 import { thumbUrl, watchUrl } from '../picker/pick-rules.ts';
 import { isUnplayable } from '../../player/playback-failures.ts';
-import { closeDrawer } from '../playlists/sidebar.ts';
+import { coverHtml } from '../../shared/covers.ts';
+import { creditHtml, onArtistIndex } from '../artists/artist-credit.ts';
+import { artistCoverHtml } from '../artists/artists.ts';
+import { albumsOffered, onAlbums } from '../library/album-store.ts';
+import { showLibraryTab } from '../library/library.ts';
+import { watchFade } from '../library/library-chips.ts';
+import { clearSearches, forgetSearch, onRecents, recents, recordSearch } from '../../shared/recents.ts';
 import {
   ADD_KEY, SONGS_MAX, SONGS_SHOWN, addTarget, isAddKey, isSearchShortcut, isSpotifyLink, keepTarget, lastPlayedFrom, libraryChangeMatters,
   linkInput, linkOutcome, pageTarget, placeholderTarget, rankArtists, rankPlaylists, requestOutcome, rowStep, similarQuery, startTarget, youtubeOutcome,
@@ -61,8 +67,14 @@ type SearchRow =
   | { kind: 'artist'; artist: Artist }
   | { kind: 'playlist'; playlist: PlaylistSummary }
   | { kind: 'ytgo' }
+  | { kind: 'recent'; index: number }
+  | { kind: 'browse'; to: BrowseTarget }
   | { kind: 'import'; outcome: PlaylistOutcome };
 
+type BrowseTarget = 'radio' | 'artists' | 'albums' | 'recent';
+/** The kind chips: what the page shows of the same search. Not in the URL. */
+type Kind = 'all' | 'songs' | 'artists' | 'playlists' | 'youtube';
+const KINDS: readonly Kind[] = ['all', 'songs', 'artists', 'playlists', 'youtube'];
 type SongsState = 'idle' | 'loading' | 'ready' | 'rate' | 'error';
 type YoutubeState = 'idle' | 'loading' | 'ready' | 'rate' | 'error' | 'empty';
 
@@ -87,7 +99,7 @@ interface SearchState {
   from: string;
   query: string;
   mode: 'empty' | 'text' | 'link';
-  songs: LibrarySong[]; total: number; songsState: SongsState; showAll: boolean; songSeq: number;
+  songs: LibrarySong[]; total: number; songsState: SongsState; kind: Kind; songSeq: number;
   artists: Artist[];
   link: LinkState | null;
   linkSeq: number;
@@ -115,6 +127,7 @@ type NamedPlaylist = { id: string; name?: string | null };
 const TYPE_DELAY_MS = 150;   // library results as you type
 const LINK_DELAY_MS = 350;   // a pasted link is looked up once it stops changing
 const SIMILAR_MAX = 5;
+const LIST_MAX = 50;         // artists or playlists under their own chip
 const LIBRARY_REFRESH_MS = 1500; // library changes come in bursts (an import's uploads)
 const LAST_PLAYED_KEY = 'listen-lastPlayedPlaylist';
 // Views with the top bar (from 768px, and the library overlay; below that only
@@ -125,11 +138,15 @@ const ICON = {
   play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>',
   pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>',
   add: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 10H3v2h11v-2zm0-4H3v2h11V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zM3 16h7v-2H3v2z"/></svg>',
-  note: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>',
   open: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/></svg>',
   more: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>',
   search: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>',
   request: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>',
+  close: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>',
+  history: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 1 1 2.05 4.95l-1.42 1.42A9 9 0 1 0 13 3zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>',
+  radio: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.24 6.15C2.51 6.43 2 7.17 2 8v12c0 1.1.89 2 2 2h16c1.11 0 2-.9 2-2V8c0-1.11-.89-2-2-2H8.3l8.26-3.34L15.88 1 3.24 6.15zM7 20c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-8h-2v-2h-2v2H4V8h16v4z"/></svg>',
+  artist: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>',
+  album: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z"/></svg>',
   link: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/></svg>',
   list: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 10h12v2H4zm0-4h12v2H4zm0 8h8v2H4zm10 0v6l5-3z"/></svg>',
   library: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 5h-3v5.5a2.5 2.5 0 1 1-1-2V5h4v2z"/></svg>',
@@ -146,7 +163,7 @@ const S: SearchState = {
   from: '/',            // where the page's back button goes
   query: '',            // what the page shows results for
   mode: 'empty',        // 'empty' | 'text' | 'link'
-  songs: [], total: 0, songsState: 'idle', showAll: false, songSeq: 0,
+  songs: [], total: 0, songsState: 'idle', kind: 'all', songSeq: 0,
   artists: [],
   link: null,           // { input, state: 'loading' | 'ready', outcome }
   linkSeq: 0,
@@ -175,13 +192,14 @@ const playlistName = (p: NamedPlaylist): string => p.name || `${t('playlist.play
 function renderTarget(): void {
   const el = $('search-target');
   if (!el) return;
-  const target = currentTarget();
+  const target = S.mode === 'empty' ? null : currentTarget();
   if (!target) {
-    el.innerHTML = `<span class="fs-sm fg-3">${escapeHtml(t('search.noTarget', 'Play a playlist to add to it here in one step'))}</span>`;
+    // Nowhere yet: said once there is something to add.
+    el.innerHTML = S.mode === 'text' ? `<span class="fs-sm fg-3">${escapeHtml(t('search.noTarget', 'Play a playlist to add to it here in one step'))}</span>` : '';
     return;
   }
   const name = playlistName(target.playlist);
-  el.innerHTML = `<span class="badge badge-subtle theme-primary search-target-chip">
+  el.innerHTML = `<span class="search-target-chip${target.session ? ' is-session' : ''}">
       <span class="text-truncate">${escapeHtml(tf('search.addingTo', 'Adding to: {name}', { name }))}</span>
       ${target.session ? `<button type="button" class="btn-text theme-secondary btn-icon btn-xs search-target-clear" aria-label="${escapeHtml(tf('search.clearTarget', 'Stop adding to {name}', { name }))}" title="${escapeHtml(tf('search.clearTarget', 'Stop adding to {name}', { name }))}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>` : ''}
     </span>${target.session ? '' : `<span class="fs-xs fg-3 search-target-why">${escapeHtml(t('search.lastPlayed', 'the playlist you last played'))}</span>`}`;
@@ -313,6 +331,7 @@ function onFieldKeydown(e: KeyboardEvent): void {
 export function openSearchPage(query: string, { from = null }: { from?: string | null } = {}): void {
   const wasOpen = S.open;
   S.open = true;
+  if (!wasOpen) S.kind = 'all';
   if (!wasOpen && from && !from.startsWith('/search')) S.from = from;
   const input = byId<HTMLInputElement>('app-search-input');
   if (searchQueryOf(input.value) !== query && document.activeElement !== input) input.value = query;
@@ -347,7 +366,6 @@ function setTitle(): void {
 function runQuery(q: string, { force = false }: { force?: boolean } = {}): void {
   if (!force && q === S.query && S.mode !== 'empty') return;
   S.query = q;
-  S.showAll = false;
   // Whatever was on its way for the last text is stale now.
   S.linkSeq++;
   S.songSeq++;
@@ -379,7 +397,7 @@ function runText(q: string): void {
   loadSongs(q);
   ensureArtists().then((all) => {
     if (!S.open || S.query !== q) return;
-    S.artists = rankArtists(all, q);
+    S.artists = rankArtists(all, q, LIST_MAX);
     render();
   }).catch(() => {});
 }
@@ -541,17 +559,15 @@ function songRowHtml(song: SearchSong, { badge = '' }: { badge?: string } = {}):
   S.rows.set(key, { kind: 'song', song, track });
   const playing = isCurrentSong(song.id);
   const title = song.title || '';
-  const meta = [song.artist, durationText(song.duration_sec)].filter(Boolean).join(' · ');
-  const thumb = song.youtube_id ? `<img src="https://i.ytimg.com/vi/${encodeURIComponent(song.youtube_id)}/default.jpg" alt="" loading="lazy">` : ICON.note;
+  const meta = [creditHtml(song.artist === 'Unknown' ? '' : song.artist), escapeHtml(durationText(song.duration_sec))].filter(Boolean).join(' · ');
   const playLabel = sounding(song.id) ? tf('search.pauseNamed', 'Pause {title}', { title }) : tf('search.playNamed', 'Play {title}', { title });
-  return `<li class="list-group-item search-row search-song${playing ? ' is-playing' : ''}${isUnplayable(track) ? ' is-unplayable' : ''}" tabindex="0" data-nav data-key="${escapeHtml(key)}"${playing ? ' aria-current="true"' : ''}>
-    <span class="app-thumb search-thumb">${thumb}</span>
+  return `<li class="search-row search-song${playing ? ' is-playing' : ''}${isUnplayable(track) ? ' is-unplayable' : ''}" tabindex="0" data-nav data-key="${escapeHtml(key)}"${playing ? ' aria-current="true"' : ''}>
+    <span class="search-cover">${coverHtml(song, 'search-thumb')}<button class="search-play" type="button" aria-label="${escapeHtml(playLabel)}" title="${escapeHtml(`${playLabel}. ${t('search.repeatHint', 'A song played from here repeats until you choose something else.')}`)}">${sounding(song.id) ? ICON.pause : ICON.play}</button></span>
     <div class="min-w-0 flex-grow-1 search-text">
       <div class="text-truncate search-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
-      <div class="fs-sm fg-3 text-truncate search-meta">${escapeHtml(meta)}</div>
+      <div class="text-truncate search-meta">${playing ? '<span class="person-eq search-eq" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}${meta}</div>
     </div>
     ${badge}
-    <button class="btn-outline theme-secondary btn-icon btn-sm rounded-pill search-play" type="button" aria-label="${escapeHtml(playLabel)}" title="${escapeHtml(playLabel)}">${sounding(song.id) ? ICON.pause : ICON.play}</button>
     ${addButtonHtml(title, key)}
     ${songMenuButtonHtml(title)}
   </li>`;
@@ -574,11 +590,11 @@ function videoRowHtml(video: PickVideo): string {
     : name ? tf('search.requestAddTo', 'Request and add to {name}', { name }) : t('search.request', 'Request');
   const tip = done ? t('search.requestedHint', 'Asked for. It is downloaded by a downloader; progress is in Activity.')
     : `${name ? tf('search.requestAddToHint', 'A downloader fetches it, then it is added to {name}', { name }) : t('search.requestChoose', 'Choose where it goes once downloaded')} (${ADD_KEY.toUpperCase()})`;
-  return `<li class="list-group-item search-row search-yt" tabindex="0" data-nav data-key="${escapeHtml(key)}">
+  return `<li class="search-row search-yt" tabindex="0" data-nav data-key="${escapeHtml(key)}">
     <span class="app-thumb pick-thumb search-yt-thumb"><img src="${escapeHtml(thumbUrl(video.youtube_id))}" alt="" loading="lazy"></span>
     <div class="min-w-0 flex-grow-1 search-text">
       <div class="text-truncate search-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
-      <div class="fs-sm fg-3 text-truncate search-meta">${escapeHtml(meta)}</div>
+      <div class="text-truncate search-meta">${escapeHtml(meta)}</div>
     </div>
     <button class="btn btn-sm search-request" type="button"${done ? ' disabled' : busyAttrs(key)} title="${escapeHtml(tip)}" aria-keyshortcuts="${ADD_KEY.toUpperCase()}">${ICON.request}<span class="search-request-label">${escapeHtml(label)}</span></button>
     <a class="btn-text theme-secondary btn-icon btn-sm search-open" href="${escapeHtml(watchUrl(video.youtube_id))}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(tf('search.openNamed', 'Open {title} on YouTube', { title }))}" title="${escapeHtml(t('pick.openOnYoutube', 'Open on YouTube'))}">${ICON.open}</a>
@@ -589,12 +605,11 @@ function videoRowHtml(video: PickVideo): string {
 function artistRowHtml(a: Artist): string {
   const key = `artist:${a.key}`;
   S.rows.set(key, { kind: 'artist', artist: a });
-  const cover = coverUrl(a.cover_youtube_id, 'default');
-  return `<li class="list-group-item list-group-item-action search-row search-artist" tabindex="0" role="link" data-nav data-key="${escapeHtml(key)}">
-    <span class="app-thumb search-thumb search-round">${cover ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ICON.note}</span>
+  return `<li class="search-row search-artist" tabindex="0" role="link" data-nav data-key="${escapeHtml(key)}">
+    ${artistCoverHtml(a, 'search-thumb search-round')}
     <div class="min-w-0 flex-grow-1 search-text">
       <div class="text-truncate search-title">${escapeHtml(a.name)}</div>
-      <div class="fs-sm fg-3 text-truncate search-meta">${escapeHtml(t('artists.kind', 'Artist'))} · ${escapeHtml(songCountText(a.count || 0))}</div>
+      <div class="text-truncate search-meta">${escapeHtml(t('artists.kind', 'Artist'))} · ${escapeHtml(songCountText(a.count || 0))}</div>
     </div>
   </li>`;
 }
@@ -607,11 +622,11 @@ function playlistRowHtml(p: PlaylistSummary): string {
   const count = Number(p.songCount) || 0;
   const parts = [owner, count === 1 ? t('artists.oneSong', '1 song') : tf('artists.songCount', '{count} songs', { count })];
   if (p.visibility === 'private') parts.push(t('landing.private', 'Private'));
-  return `<li class="list-group-item list-group-item-action search-row search-playlist" tabindex="0" role="link" data-nav data-key="${escapeHtml(key)}">
+  return `<li class="search-row search-playlist" tabindex="0" role="link" data-nav data-key="${escapeHtml(key)}">
     <span class="playlist-avatar cover-${playlistCoverIndex(p.id)}" aria-hidden="true">${escapeHtml(playlistInitials(name))}</span>
     <div class="min-w-0 flex-grow-1 search-text">
       <div class="text-truncate search-title">${escapeHtml(name)}</div>
-      <div class="fs-sm fg-3 text-truncate search-meta">${escapeHtml(parts.join(' · '))}</div>
+      <div class="text-truncate search-meta">${escapeHtml(parts.join(' · '))}</div>
     </div>
   </li>`;
 }
@@ -621,7 +636,7 @@ const sectionHtml = (id: string, title: string, body: string, { sub = '', extra 
     ${body}${extra}
   </section>`;
 
-const listHtml = (rows: string[], label: string): string => `<ul class="list-group search-list" role="list" aria-label="${escapeHtml(label)}">${rows.join('')}</ul>`;
+const listHtml = (rows: string[], label: string): string => `<ul class="search-list" role="list" aria-label="${escapeHtml(label)}">${rows.join('')}</ul>`;
 const noteHtml = (text: string): string => `<p class="fs-sm fg-3 mb-0 search-note">${escapeHtml(text)}</p>`;
 
 function songsSection(): string {
@@ -636,23 +651,23 @@ function songsSection(): string {
       <button type="button" class="btn btn-sm search-retry-songs">${escapeHtml(t('pick.retry', 'Try again'))}</button>`, { sub });
   }
   if (!S.songs.length) return '';
-  const shown = S.showAll ? S.songs : S.songs.slice(0, SONGS_SHOWN);
+  const showAll = S.kind === 'songs';
+  const shown = showAll ? S.songs : S.songs.slice(0, SONGS_SHOWN);
   const more = S.songs.length > shown.length
-    ? `<button type="button" class="btn-text theme-secondary btn-sm search-more" data-key="more">${escapeHtml(tf('search.showMore', 'Show {count} more', { count: S.songs.length - shown.length }))}</button>`
+    ? `<button type="button" class="btn-text theme-secondary btn-sm search-more" data-key="more">${escapeHtml(t('search.showAllSongs', 'Show all songs'))}</button>`
     : '';
-  const capped = S.showAll && S.total > S.songs.length ? noteHtml(tf('search.capped', 'The best {shown} of {total}. Type more words to narrow it down.', { shown: S.songs.length, total: S.total })) : '';
-  return sectionHtml('search-songs', label, noteHtml(t('search.repeatHint', 'A song played from here repeats until you choose something else.'))
-    + listHtml(shown.map((s) => songRowHtml(s)), label), { sub, extra: `<div class="d-flex flex-wrap align-items-center gap-2 mt-2">${more}${capped}</div>` });
+  const capped = showAll && S.total > S.songs.length ? noteHtml(tf('search.capped', 'The best {shown} of {total}. Type more words to narrow it down.', { shown: S.songs.length, total: S.total })) : '';
+  return sectionHtml('search-songs', label, listHtml(shown.map((s) => songRowHtml(s)), label), { sub, extra: `<div class="d-flex flex-wrap align-items-center gap-2 mt-2">${more}${capped}</div>` });
 }
 
 function artistsSection(): string {
   if (!S.artists.length) return '';
   const label = t('artists.title', 'Artists');
-  return sectionHtml('search-artists', label, listHtml(S.artists.map(artistRowHtml), label));
+  return sectionHtml('search-artists', label, listHtml(S.artists.slice(0, S.kind === 'artists' ? LIST_MAX : SONGS_SHOWN).map(artistRowHtml), label));
 }
 
 function playlistsSection(): string {
-  const found = rankPlaylists(getPlaylists(), S.query);
+  const found = rankPlaylists(getPlaylists(), S.query, S.kind === 'playlists' ? LIST_MAX : SONGS_SHOWN);
   if (!found.length) return '';
   const label = t('landing.playlists', 'Playlists');
   return sectionHtml('search-playlists', label, listHtml(found.map(playlistRowHtml), label));
@@ -667,7 +682,7 @@ function youtubeSection({ go = true }: { go?: boolean } = {}): string {
   if (y.state === 'idle') {
     if (!go) return '';
     S.rows.set('ytgo', { kind: 'ytgo' });
-    body = `<ul class="list-group search-list" role="list"><li class="list-group-item list-group-item-action search-row search-yt-go" tabindex="0" role="button" data-nav data-key="ytgo">
+    body = `<ul class="search-list" role="list"><li class="search-row search-yt-go" tabindex="0" role="button" data-nav data-key="ytgo">
       <span class="search-go-icon" aria-hidden="true">${ICON.search}</span>
       <span class="min-w-0 flex-grow-1 text-truncate">${escapeHtml(tf('search.searchYoutube', 'Search YouTube for “{query}”', { query: q }))}</span>
       <kbd class="search-kbd">Enter</kbd>
@@ -748,7 +763,7 @@ function statusText(): string {
     return '';
   }
   if (S.songsState === 'loading') return t('landing.loading', 'Loading…');
-  const playlists = rankPlaylists(getPlaylists(), S.query).length;
+  const playlists = rankPlaylists(getPlaylists(), S.query, LIST_MAX).length;
   const parts = [
     S.total === 1 ? t('search.countSong', '1 song') : tf('search.countSongs', '{count} songs', { count: S.total }),
     S.artists.length === 1 ? t('search.countArtist', '1 artist') : tf('search.countArtists', '{count} artists', { count: S.artists.length }),
@@ -758,6 +773,79 @@ function statusText(): string {
   if (S.yt.state === 'loading') text += `. ${t('pick.searching', 'Searching YouTube…')}`;
   else if (S.yt.state === 'ready') text += `. ${tf('search.countYoutube', '{count} from YouTube', { count: S.yt.videos.length })}`;
   return text;
+}
+
+// The kind chips, only while there is a text search to split.
+function renderChips(): void {
+  const el = $('search-chips');
+  if (!el) return;
+  el.hidden = S.mode !== 'text';
+  const names: Record<Kind, string> = { all: t('search.kindAll', 'All'), songs: t('search.songs', 'Songs'), artists: t('artists.title', 'Artists'), playlists: t('landing.playlists', 'Playlists'), youtube: 'YouTube' };
+  const html = KINDS.map((k) => `<button type="button" class="chip" data-kind="${k}" aria-pressed="${k === S.kind}">${escapeHtml(names[k])}</button>`).join('');
+  if (el.dataset.html === html) return;
+  const had = el.contains(document.activeElement);
+  el.innerHTML = html;
+  el.dataset.html = html;
+  if (had) el.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+}
+
+function setKind(kind: Kind): void {
+  if (kind === S.kind) return;
+  S.kind = kind;
+  render();
+}
+
+// Nothing typed: what was looked for lately, then places to start from.
+function emptyPageHtml(): string {
+  const past = recents().searches;
+  const rows = past.map((s, index) => {
+    const key = `recent:${index}`;
+    const name = s.text || s.item?.name || '';
+    // A playlist only while it can still be seen: its name then is the live one.
+    const live = s.item?.type === 'playlist' ? getPlaylists().find((p) => p.id === s.item?.id) : null;
+    if (s.item?.type === 'playlist' && !live) return '';
+    S.rows.set(key, { kind: 'recent', index });
+    const title = live ? playlistName(live) : name;
+    const cover = s.item?.type === 'artist' ? artistCoverHtml({ name: title }, 'search-thumb search-round')
+      : live ? `<span class="playlist-avatar cover-${playlistCoverIndex(live.id)}" aria-hidden="true">${escapeHtml(playlistInitials(title))}</span>`
+        : `<span class="search-go-icon" aria-hidden="true">${ICON.history}</span>`;
+    const what = s.item?.type === 'artist' ? t('artists.kind', 'Artist') : live ? t('playlist.playlist', 'Playlist') : '';
+    const remove = escapeHtml(tf('search.forget', 'Remove {name} from recent searches', { name: title }));
+    return `<li class="search-row search-recent" tabindex="0" role="button" data-nav data-key="${key}">${cover}
+      <div class="min-w-0 flex-grow-1 search-text"><div class="text-truncate search-title">${escapeHtml(title)}</div>${what ? `<div class="text-truncate search-meta">${escapeHtml(what)}</div>` : ''}</div>
+      <button type="button" class="btn-text theme-secondary btn-icon btn-sm search-forget" aria-label="${remove}" title="${remove}">${ICON.close}</button></li>`;
+  }).filter(Boolean);
+  const recent = rows.length ? `<section class="search-section" aria-labelledby="search-recent-title"><div class="search-section-head"><h2 id="search-recent-title" class="search-section-title">${escapeHtml(t('search.recent', 'Recent searches'))}</h2>
+      <button type="button" class="btn-text theme-secondary btn-sm search-clear-recent">${escapeHtml(t('queue.clear', 'Clear'))}</button></div><ul class="search-list" role="list">${rows.join('')}</ul></section>` : '';
+  const tile = (to: BrowseTarget, name: string, colour: number, icon: string): string => {
+    S.rows.set(`browse:${to}`, { kind: 'browse', to });
+    return `<li class="landing-tile browse-tile" tabindex="0" role="link" data-nav data-key="browse:${to}"><span class="playlist-avatar cover-${colour}" aria-hidden="true">${icon}</span><span class="landing-tile-name">${escapeHtml(name)}</span></li>`;
+  };
+  const browse = `<section class="search-section" aria-labelledby="search-browse-title"><div class="search-section-head"><h2 id="search-browse-title" class="search-section-title">${escapeHtml(t('search.browse', 'Browse'))}</h2></div>
+    <ul class="landing-tiles" role="list">${tile('radio', t('radio.title', 'Radio'), 3, ICON.radio)}${tile('artists', t('artists.title', 'Artists'), 2, ICON.artist)}${albumsOffered() ? tile('albums', t('albums.title', 'Albums'), 5, ICON.album) : ''}${tile('recent', t('home.recentlyAdded', 'Recently added'), 4, ICON.library)}</ul></section>`;
+  const hint = `<p class="fs-sm fg-3 mb-0">${escapeHtml(t('search.emptyHint', 'Songs, artists and playlists show as you type. Press Enter to search YouTube too. A YouTube or Spotify link shows exactly that song; a YouTube playlist link can be imported.'))}</p>`;
+  return recent + browse + hint;
+}
+
+function openBrowse(to: BrowseTarget): void {
+  if (to === 'radio') navigateTo('/radio');
+  else if (to === 'artists') navigateTo('/artists');
+  else showLibraryTab(to === 'albums' ? 'albums' : 'library');
+}
+
+function openRecent(index: number): void {
+  const s = recents().searches[index];
+  if (!s) return;
+  if (s.item) { navigateTo(s.item.type === 'artist' ? artistPath(s.item.id) : playlistPath(s.item.id)); return; }
+  const input = byId<HTMLInputElement>('app-search-input');
+  input.value = s.text || '';
+  syncKbd();
+  applyInput({ now: true });
+}
+
+// A result was used: the words that found it are worth keeping.
+function remember(): void {
+  if (S.mode === 'text' && S.query) recordSearch({ text: S.query });
 }
 
 function render(): void {
@@ -771,10 +859,7 @@ function render(): void {
   S.rows = new Map();
   let html = '';
   if (S.mode === 'empty') {
-    html = `<div class="app-empty search-empty">
-      <p class="mb-1">${escapeHtml(t('search.emptyTitle', 'Search the library, or paste a link'))}</p>
-      <p class="fs-sm mb-0 hint">${escapeHtml(t('search.emptyHint', 'Songs, artists and playlists show as you type. Press Enter to search YouTube too. A YouTube or Spotify link shows exactly that song; a YouTube playlist link can be imported.'))}</p>
-    </div>`;
+    html = emptyPageHtml();
   } else if (S.mode === 'link') {
     html = linkSection();
   } else {
@@ -782,11 +867,15 @@ function render(): void {
     const artists = artistsSection();
     const playlists = playlistsSection();
     const nothing = S.songsState === 'ready' && !S.songs.length && !artists && !playlists;
-    if (nothing) {
+    if (S.kind !== 'all') {
+      const label = { songs: t('search.songs', 'Songs'), artists: t('artists.title', 'Artists'), playlists: t('landing.playlists', 'Playlists'), youtube: '' }[S.kind];
+      html = { songs, artists, playlists, youtube: youtubeSection() }[S.kind]
+        || (S.songsState === 'loading' ? '' : `<p class="app-empty search-empty mb-0">${escapeHtml(tf('search.nothingKind', '{kind}: nothing matches “{query}”.', { kind: label, query: S.query }))}</p>`);
+    } else if (nothing) {
       const going = S.yt.state !== 'idle';
       html = `<div class="app-empty search-empty">
         <p class="mb-3">${escapeHtml(tf('search.nothing', 'Nothing in the library matches “{query}”.', { query: S.query }))}</p>
-        ${going ? '' : `<button type="button" class="btn btn-sm search-yt-go-btn" data-nav data-key="ytgo">${ICON.search}<span>${escapeHtml(tf('search.searchYoutube', 'Search YouTube for “{query}”', { query: S.query }))}</span></button>`}
+        ${going ? '' : `<button type="button" class="btn search-yt-go-btn" data-nav data-key="ytgo">${ICON.search}<span>${escapeHtml(tf('search.searchYoutube', 'Search YouTube for “{query}”', { query: S.query }))}</span></button>`}
       </div>`;
       if (!going) S.rows.set('ytgo', { kind: 'ytgo' });
       html += youtubeSection({ go: false });
@@ -795,6 +884,7 @@ function render(): void {
     }
   }
   root.innerHTML = html;
+  renderChips();
   shownSignature = listSignature();
   root.setAttribute('aria-busy', String(S.songsState === 'loading' || S.yt.state === 'loading' || (S.mode === 'link' && S.link && S.link.state === 'loading')));
   const status = $('search-status');
@@ -839,6 +929,10 @@ function paintPlaying(): void {
     const btn = row.querySelector('.search-play') as HTMLButtonElement;
     const on = sounding(d.song.id);
     const label = on ? tf('search.pauseNamed', 'Pause {title}', { title: d.song.title }) : tf('search.playNamed', 'Play {title}', { title: d.song.title });
+    const meta = row.querySelector('.search-meta') as HTMLElement;
+    const eq = meta.querySelector('.search-eq');
+    if (playing && !eq) meta.insertAdjacentHTML('afterbegin', '<span class="person-eq search-eq" aria-hidden="true"><i></i><i></i><i></i></span>');
+    else if (!playing && eq) eq.remove();
     if (btn.getAttribute('aria-label') !== label) {
       btn.innerHTML = on ? ICON.pause : ICON.play;
       btn.setAttribute('aria-label', label);
@@ -855,6 +949,7 @@ function playSong(d: SongRow): void {
     if (!player.isPlaying) player.play();
     return;
   }
+  remember();
   player.playFrom({ type: 'search', query: S.query, name: S.query }, [d.track], 0);
 }
 
@@ -869,6 +964,7 @@ function addOne(d: SearchRow, anchor: HTMLElement, returnFocus: HTMLElement = an
   if (d.kind !== 'song') return;
   const key = `song:${d.song.id}`;
   if (S.busy.has(key)) return;
+  remember();
   const song = { songId: d.song.id, title: d.song.title, returnFocus };
   const target = currentTarget();
   if (!target) { openPlaylistChooser(anchor, song); return; }
@@ -1066,8 +1162,10 @@ function openRow(row: HTMLElement): void {
   const d = S.rows.get(row.dataset.key as string);
   if (!d) return;
   if (d.kind === 'song') playSong(d);
-  else if (d.kind === 'artist') navigateTo(artistPath(d.artist.key));
-  else if (d.kind === 'playlist') navigateTo(playlistPath(d.playlist.id));
+  else if (d.kind === 'artist') { recordSearch({ item: { type: 'artist', id: d.artist.key, name: d.artist.name } }); navigateTo(artistPath(d.artist.key)); }
+  else if (d.kind === 'playlist') { recordSearch({ item: { type: 'playlist', id: d.playlist.id, name: playlistName(d.playlist) } }); navigateTo(playlistPath(d.playlist.id)); }
+  else if (d.kind === 'recent') openRecent(d.index);
+  else if (d.kind === 'browse') openBrowse(d.to);
   else if (d.kind === 'ytgo') searchYouTube(S.query, { reveal: true });
   else if (d.kind === 'import') startImport(d.outcome, row);
   else if (d.kind === 'video') openContextMenu({ anchor: row.querySelector<HTMLElement>('.search-yt-menu') || row }, videoMenuItems(d.video, row), { label: t('search.more', 'More actions'), returnFocus: row, focusFirst: true });
@@ -1106,21 +1204,23 @@ export function setupSearch(): void {
     focusSearch();
   }, true);
 
-  // The phone row and the drawer: the search page, field focused.
-  for (const id of ['places-search', 'plnav-nav-search']) {
+  // The phone's Search tab: the search page, field focused; again: the field.
+  for (const id of ['places-search']) {
     const link = $(id);
     if (link) link.addEventListener('click', (e: MouseEvent) => {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
-      closeDrawer();
-      armTarget(); // from an editable playlist page: adds there
+        armTarget(); // from an editable playlist page: adds there
       navigateTo(searchPath(S.open ? S.query : ''));
       byId('app-search-input').focus();
     });
   }
 
-  const back = $('search-back');
-  if (back) back.addEventListener('click', () => navigateTo(S.from || '/'));
+  const chips = $('search-chips');
+  if (chips) {
+    chips.addEventListener('click', (e) => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-kind]')?.dataset.kind; if (k) setKind(k as Kind); });
+    watchFade(chips);
+  }
 
   const target = $('search-target');
   if (target) target.addEventListener('click', (e) => {
@@ -1139,10 +1239,12 @@ export function setupSearch(): void {
     if ((e.target as HTMLElement).closest<HTMLElement>('.search-retry-songs')) { S.songsState = 'loading'; render(); loadSongs(S.query); return; }
     if ((e.target as HTMLElement).closest<HTMLElement>('.search-yt-retry')) { searchYouTube(S.query, { retry: true }); return; }
     if ((e.target as HTMLElement).closest<HTMLElement>('.search-link-retry')) { linkCache.delete((S.link && S.link.input) as string); runQuery(S.query, { force: true }); return; }
-    if ((e.target as HTMLElement).closest<HTMLElement>('.search-more')) { S.showAll = true; render(); resultRows()[SONGS_SHOWN]?.focus(); return; }
+    if ((e.target as HTMLElement).closest<HTMLElement>('.search-more')) { setKind('songs'); resultRows()[SONGS_SHOWN]?.focus(); return; }
+    if ((e.target as HTMLElement).closest<HTMLElement>('.search-clear-recent')) { clearSearches(); input.focus(); return; }
     if (!row) return;
     const d = S.rows.get(row.dataset.key as string);
     if (!d) return;
+    if (d.kind === 'recent' && (e.target as HTMLElement).closest('.search-forget')) { forgetSearch(d.index); (resultRows()[Math.max(0, d.index - 1)] || input).focus(); return; }
     if ((e.target as HTMLElement).closest<HTMLElement>('.search-play')) { togglePlay(d as SongRow); return; }
     if ((e.target as HTMLElement).closest<HTMLElement>('.search-add')) { addOne(d, (e.target as HTMLElement).closest<HTMLElement>('.search-add') as HTMLElement); return; }
     if ((e.target as HTMLElement).closest<HTMLElement>('.search-request')) { requestOne((d as VideoRow).video, (e.target as HTMLElement).closest<HTMLElement>('.search-request') as HTMLElement); return; }
@@ -1196,7 +1298,7 @@ export function setupSearch(): void {
   // The usual song menu on library rows; the YouTube rows' own.
   bindSongMenu(root, '.search-song', (row) => {
     const d = S.rows.get(row.dataset.key as string);
-    return d && d.kind === 'song' ? { songId: d.song.id, url: d.track.url, title: d.song.title, artist: d.song.artist, youtubeId: d.song.youtube_id || null } : null;
+    return d && d.kind === 'song' ? { songId: d.song.id, url: d.track.url, title: d.song.title, artist: d.song.artist, youtubeId: d.song.youtube_id || null, track: d.track } : null;
   });
   bindContextMenu(root, {
     rowSelector: '.search-yt',
@@ -1219,6 +1321,10 @@ export function setupSearch(): void {
   // The list is refetched often (every 30s, on queue changes): re-render only
   // when what the page shows from it changed, so an open menu is left alone.
   onPlaylists(() => { refreshPlaceholder(); refreshIfChanged(); });
+
+  onRecents(() => { if (S.open && S.mode === 'empty') render(); });
+  onAlbums(() => { if (S.open && S.mode === 'empty') render(); });
+  onArtistIndex(() => { if (S.open && S.mode === 'text') render(); });
 
   document.addEventListener('app:viewchange', syncBar);
   // The playlist page's name or edit right changed (playlist.ts).

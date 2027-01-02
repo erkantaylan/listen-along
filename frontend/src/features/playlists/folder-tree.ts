@@ -10,7 +10,7 @@
 //   the groups (Your playlists / Public playlists, or the one A-Z list). A
 //   filed playlist is shown inside its folder and NOT again in its group. The
 //   sort applies inside each folder, and to the folders (Name: A-Z by folder
-//   name; Date: newest folder first). Mine shows only your own playlists inside
+//   name; Date: newest folder first; Recently played: by its latest playlist). Mine shows only your own playlists inside
 //   a folder; a folder whose playlists are all filtered away is hidden there,
 //   but an empty folder always shows (to be filled).
 // - Public and Private: the flat groups as before (a folder is not public or
@@ -24,7 +24,7 @@
 // - A filed playlist the list does not have (gone, or not visible any more) is
 //   ignored: the folder simply does not show it.
 import { matchesFilter, matchesQuery, arrangePlaylists, sortPlaylists } from './playlist-filter.ts';
-import type { FilterablePlaylist, PlaylistFilter, PlaylistGroup, PlaylistSort } from './playlist-filter.ts';
+import type { FilterablePlaylist, LastPlayed, PlaylistFilter, PlaylistGroup, PlaylistSort } from './playlist-filter.ts';
 import type { PlaylistFolder } from '../../shared/types.ts';
 
 /** What the rules read from a folder. */
@@ -63,6 +63,8 @@ export interface TreeOptions<P> {
   filter?: PlaylistFilter;
   sort?: PlaylistSort;
   titleOf?: (p: P) => string;
+  /** When a playlist was last played here (the recently played sort). */
+  lastPlayed?: LastPlayed;
   /** Folder ids the user collapsed (remembered per browser). */
   collapsed?: ReadonlySet<string>;
   /** During a search (which opens matching folders): the ones the user closed again. */
@@ -82,9 +84,11 @@ export function folderIndex<F extends FolderLike>(folders: readonly F[], known: 
   return out;
 }
 
-/** Folders in the sidebar's sort: by name A-Z (Turkish order), or newest first. */
-export function sortFolders<F extends FolderLike>(folders: readonly F[], sort: PlaylistSort = 'date'): F[] {
+/** Folders in the sidebar's sort: by name A-Z (Turkish order), newest first, or by their most recently played playlist. */
+export function sortFolders<F extends FolderLike>(folders: readonly F[], sort: PlaylistSort = 'date', lastPlayed: LastPlayed = () => null): F[] {
   const byNewest = (a: F, b: F) => (b.createdAt || 0) - (a.createdAt || 0) || String(a.id).localeCompare(String(b.id));
+  const played = (f: F) => Math.max(0, ...(f.playlistIds || []).map((id) => lastPlayed(id) || 0));
+  if (sort === 'recent') return folders.slice().sort((a, b) => played(b) - played(a) || byNewest(a, b));
   return folders.slice().sort(sort === 'name'
     ? (a, b) => String(a.name).trim().localeCompare(String(b.name).trim(), 'tr', { numeric: true }) || byNewest(a, b)
     : byNewest);
@@ -96,14 +100,14 @@ export const showsFolders = (filter: PlaylistFilter): boolean => filter === 'all
 export function buildSidebarTree<P extends TreePlaylist, F extends FolderLike>(
   playlists: readonly P[],
   folders: readonly F[],
-  { query = '', filter = 'all', sort = 'date', titleOf = (p: P) => p.name || p.id || '', collapsed = new Set<string>(), closedInSearch = new Set<string>(), rail = false }: TreeOptions<P> = {}
+  { query = '', filter = 'all', sort = 'date', titleOf = (p: P) => p.name || p.id || '', collapsed = new Set<string>(), closedInSearch = new Set<string>(), rail = false, lastPlayed = () => null }: TreeOptions<P> = {}
 ): SidebarTree<P, F> {
   const tab: PlaylistFilter = rail ? 'all' : filter;
   const q = rail ? '' : query;
   const searching = !!q.trim();
   const byId = new Map(playlists.map((p) => [p.id, p]));
   const folderOf = folderIndex(folders, new Set(byId.keys()));
-  const arrange = (list: P[]) => arrangePlaylists(list, { query: q, filter: tab, sort, titleOf }).groups;
+  const arrange = (list: P[]) => arrangePlaylists(list, { query: q, filter: tab, sort, titleOf, lastPlayed }).groups;
   const membersOf = (f: F): P[] => (f.playlistIds || []).filter((id) => folderOf.get(id) === f).map((id) => byId.get(id) as P);
   const shown = new Set<string>();
 
@@ -111,9 +115,9 @@ export function buildSidebarTree<P extends TreePlaylist, F extends FolderLike>(
   let nodes: FolderNode<P, F>[] = [];
   if (showsFolders(tab)) {
     const candidates = searching ? folders.filter((f) => matchesQuery({ name: f.name }, q)) : folders;
-    nodes = sortFolders(candidates, sort).flatMap((f) => {
+    nodes = sortFolders(candidates, sort, lastPlayed).flatMap((f) => {
       const members = membersOf(f);
-      const rows = sortPlaylists(members.filter((p) => matchesFilter(p, tab)), sort, titleOf);
+      const rows = sortPlaylists(members.filter((p) => matchesFilter(p, tab)), sort, titleOf, lastPlayed);
       // Mine: a folder holding only other people's playlists is not "mine" to show.
       if (members.length && !rows.length) return [];
       const expanded = searching ? !closedInSearch.has(f.id) : !collapsed.has(f.id);

@@ -6,7 +6,9 @@
 // shuffle and repeat apply.
 import { state } from '../../shared/state.ts';
 import { byId, maybeById } from '../../shared/dom.ts';
-import { escapeHtml, navigateTo, showToast, t } from '../../shared/ui.ts';
+import { copyToClipboard, escapeHtml, navigateTo, showToast, t } from '../../shared/ui.ts';
+import { closeContextMenu, openContextMenu } from '../../shared/context-menu.ts';
+import { queueSongs } from '../../player/queue-panel.ts';
 import { player } from '../../player/player.ts';
 import type { PlayerContext, PlayerContextInput } from '../../player/player.ts';
 import { libraryTrack } from '../library/library.ts';
@@ -25,6 +27,8 @@ import { isUnplayable, unplayableBadgeHtml, onFailuresChange } from '../../playe
 import { createVirtualList } from '../../shared/virtual-list.ts';
 import type { VirtualList } from '../../shared/virtual-list.ts';
 import { keepCurrent } from './artist-rules.ts';
+import { renderArtistAlbums } from '../library/albums.ts';
+import { onAlbums } from '../library/album-store.ts';
 import { artistByKey, artistCoverHtml } from './artists.ts';
 import type { ArtistWithSongs, Track } from '../../shared/types.ts';
 
@@ -180,6 +184,7 @@ function renderList({ anchor = true }: RenderOptions = {}): void {
 function render(options?: RenderOptions): void {
   renderHead();
   renderList(options);
+  renderArtistAlbums(page.songs.length ? page.name : null);
   settleAutoplay();
 }
 
@@ -333,7 +338,7 @@ async function applyLibraryChange(): Promise<void> {
     const fresh = data ? data.songs.map(libraryTrack) : [];
     if (key === activeKey()) {
       liveIds = new Set(fresh.map((s) => s.libraryId));
-      const next = keepCurrent(inOrder(fresh, key), player.queue, (player.track as Track).libraryId);
+      const next = keepCurrent(inOrder(fresh, key), player.queue, player.contextTrack?.libraryId ?? null);
       player.replaceQueue(contextFor(key, data ? data.name : (player.context as PlayerContext).name), next);
       if (page.open && page.key === key) { applyData(data); page.songs = next; }
     } else if (page.open && page.key === key) {
@@ -351,7 +356,7 @@ function dropLeftSongs(): void {
   const key = activeKey();
   if (!liveIds || !key) return;
   const ids = liveIds;
-  const id = (player.track as Track).libraryId;
+  const id = player.contextTrack?.libraryId;
   const next = player.queue.filter((s) => s.libraryId === id || ids.has(s.libraryId));
   if (next.length === player.queue.length) return;
   player.replaceQueue(player.context, next);
@@ -399,10 +404,24 @@ export function setupArtistPage(): void {
   // it acts on the library song, never on this list.
   bindSongMenu(list, '.queue-item[data-index]', (el) => {
     const track = page.songs[rowIndex(el)];
-    return track ? { songId: track.libraryId, url: track.url, title: track.title, artist: track.artist, youtubeId: track.youtubeId } : null;
+    return track ? { songId: track.libraryId, url: track.url, title: track.title, artist: track.artist, youtubeId: track.youtubeId, track } : null;
   });
 
   onArtistIndex(() => { if (page.open) render(); });
+  onAlbums(() => { if (page.open) renderArtistAlbums(page.songs.length ? page.name : null); });
+  // ⋮: the whole artist into the queue.
+  byId('artist-menu-btn').addEventListener('click', (e) => {
+    const btn = e.currentTarget as HTMLElement;
+    if (btn.getAttribute('aria-expanded') === 'true') { closeContextMenu(); return; }
+    const off = { disabled: !page.songs.length || !!player.driver };
+    openContextMenu({ anchor: btn }, [
+      { header: page.name },
+      { label: t('queue.playNext', 'Play next'), ...off, onSelect: () => queueSongs(page.songs, 'next') },
+      { label: t('queue.addToQueue', 'Add to queue'), ...off, onSelect: () => queueSongs(page.songs, 'last') },
+      { divider: true },
+      { label: t('playlistMenu.copyLink', 'Copy link'), onSelect: () => copyToClipboard(window.location.origin + artistPath(page.key as string)) },
+    ], { label: page.name, trigger: btn, focusFirst: (e as MouseEvent).detail === 0, sheet: true });
+  });
 
   const repaint = () => { refreshRows(); if (page.open) renderHead(); };
   player.on('track', () => { dropLeftSongs(); repaint(); });

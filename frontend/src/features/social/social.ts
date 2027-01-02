@@ -1,15 +1,14 @@
-// The global chat and the people panel (markup: #social-panel in index.html;
-// server: backend/src/social.js). One panel, two layouts:
+// The right panel (markup: #social-panel in index.html; server:
+// backend/src/features/social). One panel, two layouts:
 //   desktop (>= 1010px): a right-hand column on every signed-in page,
 //     collapsible (remembered per browser);
-//   narrower (phones, tablets, small windows): a full-screen "Social" view at
-//     /social (router.ts), never beside the page, which would squeeze it;
-//     opened from the chat button in the player bar (or on the pending card).
-// Inside, three stacked cards, all on screen together: People, Chat and (for
-// approved accounts) Activity. #social-rail, from 1010px while the column is
-// not on screen, is the labelled way back: Chat, People and Activity, each
-// opening the panel at that card. The player bar's chat button toggles the
-// panel too. Both carry the unread badge.
+//   narrower (phones, tablets, small windows): a full-screen view at /social
+//     (router.ts), never beside the page, which would squeeze it; opened from the
+//     Friends tab of the phone's tab bar, the player bar's button or the pending card.
+// One tab at a time: Friends (people over chat), Queue (queue-panel.ts; not on
+// /social, where the full player has it) and Activity (approved accounts). The
+// choice is kept (listen-socialTab). #social-rail, from 1010px while the column is
+// not on screen, has the same three.
 //
 // This module also reports what this browser plays (player.ts events) as
 // presence:now-playing; the server keeps one entry per user.
@@ -21,6 +20,8 @@ import { storageGet, storageSet } from '../../shared/state.ts';
 import { navigateTo, showToast, t } from '../../shared/ui.ts';
 import { openContextMenu, closeContextMenu, updateContextMenu } from '../../shared/context-menu.ts';
 import { setupActivity, setActivityVisible } from './activity.ts';
+import { createQueueView, setupQueueCount } from '../../player/queue-panel.ts';
+import type { QueueView } from '../../player/queue-panel.ts';
 import { byId, maybeById } from '../../shared/dom.ts';
 import type { PlayerContext } from '../../player/player.ts';
 import type { MenuItem } from '../../shared/context-menu.ts';
@@ -29,8 +30,8 @@ import type {
   PresenceContextReport, PresenceEntry, PresenceUpdate,
 } from '../../shared/types.ts';
 
-/** The panel's cards (the rail opens one). */
-export type SocialCard = 'chat' | 'people' | 'activity';
+/** The panel's tabs. */
+export type SocialTab = 'friends' | 'queue' | 'activity';
 
 /** setupSocial opts. */
 export interface SocialOptions {
@@ -41,6 +42,8 @@ export interface SocialOptions {
   reportPlayback?: boolean;
   /** The Activity card (downloads): approved accounts only. */
   activity?: boolean;
+  /** The Queue tab: the signed-in app, where there is a player. */
+  queue?: boolean;
   listenAlong?: ((person: PresenceEntry) => void) | null;
   isListeningWith?: ((person: PresenceEntry) => boolean) | null;
   stopListening?: (() => void) | null;
@@ -56,6 +59,7 @@ interface SocialHooks {
 }
 
 const DESKTOP = `(min-width: ${DOCK_MIN}px)`;
+const TAB_KEY = 'listen-socialTab';
 const COLLAPSED_KEY = 'listen-socialCollapsed';
 const GROUP_GAP_MS = 5 * 60 * 1000;
 const NEAR_BOTTOM_PX = 80;
@@ -69,8 +73,9 @@ const S: {
   hasMore: boolean;
   loadingOlder: boolean;
   historyLoaded: boolean;
-  card: SocialCard;
+  tab: SocialTab;
   activity: boolean;
+  queue: boolean;
   route: boolean;
   unread: number;
   cameFromApp: boolean;
@@ -85,8 +90,9 @@ const S: {
   hasMore: false,
   loadingOlder: false,
   historyLoaded: false,
-  card: 'chat', // the card the rail opened last (focus returns to its rail button)
-  activity: false, // the Activity card (downloads): approved accounts only
+  tab: 'friends',
+  activity: false, // the Activity tab (downloads): approved accounts only
+  queue: false,    // the Queue tab: where there is a player
   route: false,
   unread: 0,
   cameFromApp: false,
@@ -108,7 +114,7 @@ function panelVisible(): boolean {
 }
 
 function chatVisible(): boolean {
-  return panelVisible() && document.visibilityState === 'visible';
+  return panelVisible() && shownTab() === 'friends' && document.visibilityState === 'visible';
 }
 
 function setUnread(n: number): void {
@@ -118,17 +124,45 @@ function setUnread(n: number): void {
     el.textContent = label;
     el.hidden = n === 0;
   }
-  const toggle = $('social-toggle');
-  if (toggle) {
-    const base = t('social.open', 'Chat and people');
-    toggle.setAttribute('aria-label', n ? `${base} (${n} unread)` : base);
+  for (const id of ['social-toggle', 'places-friends']) {
+    const toggle = $(id);
+    if (!toggle) continue;
+    const base = t('social.friends', 'Friends');
+    toggle.setAttribute('aria-label', n ? tf('social.unread', '{name} ({count} unread)', { name: base, count: n }) : base);
+  }
+}
+
+// The tab on screen: the chosen one, where it exists (the queue is not on /social).
+function shownTab(): SocialTab {
+  if (S.tab === 'activity' && S.activity) return 'activity';
+  if (S.tab === 'queue' && S.queue && isDesktop()) return 'queue';
+  return 'friends';
+}
+
+const TAB_IDS: Record<SocialTab, string> = { friends: 'social-friends', queue: 'social-queue', activity: 'social-activity' };
+let queueView: QueueView | null = null;
+
+function renderTabs(): void {
+  const tab = shownTab();
+  for (const [name, id] of Object.entries(TAB_IDS)) { const el = $(id); if (el) el.hidden = name !== tab; }
+  for (const b of document.querySelectorAll<HTMLElement>('#social-tabs [data-social-tab]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.socialTab === tab));
+    b.hidden = (b.dataset.socialTab === 'activity' && !S.activity) || (b.dataset.socialTab === 'queue' && !S.queue);
   }
 }
 
 function refreshVisibility(): void {
-  const toggle = $('social-toggle');
-  if (toggle) toggle.classList.toggle('active', panelVisible());
-  setActivityVisible(S.activity && panelVisible() && document.visibilityState === 'visible');
+  renderTabs();
+  const tab = shownTab();
+  const visible = panelVisible();
+  for (const [id, on] of [['social-toggle', visible && tab === 'friends'], ['queue-btn', visible && tab === 'queue']] as const) {
+    const btn = $(id);
+    if (!btn) continue;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', String(on));
+  }
+  setActivityVisible(S.activity && visible && tab === 'activity' && document.visibilityState === 'visible');
+  if (visible && tab === 'queue') queueView?.refresh();
   if (chatVisible()) {
     if (S.unread) setUnread(0);
     scrollChatToBottom(false);
@@ -144,15 +178,10 @@ function setCollapsed(value: boolean): void {
   document.dispatchEvent(new CustomEvent('app:viewchange'));
 }
 
-const CARD_IDS: Record<SocialCard, string> = { chat: 'social-chat', people: 'social-people', activity: 'social-activity' };
-
-// The card the rail asked for: scrolled into view in the column and focused.
-function showCard(card: string | undefined): void {
-  S.card = card === 'people' || (card === 'activity' && S.activity) ? card : 'chat';
-  const el = $(CARD_IDS[S.card]);
-  if (!el) return;
-  el.scrollIntoView({ block: 'nearest' });
-  el.focus({ preventScroll: true });
+function setTab(tab: SocialTab): void {
+  S.tab = tab;
+  storageSet(TAB_KEY, tab);
+  refreshVisibility();
 }
 
 // The /social route (router.ts). Below 1010px it is the full-screen Social
@@ -171,18 +200,26 @@ function leaveRoute(): void {
   else navigateTo('/');
 }
 
-// Chat button (player bar / pending card): the column from 1010px, else the view.
-export function toggleSocial(): void {
-  if (isDesktop()) { setCollapsed(!collapsed()); return; }
-  if (S.route) leaveRoute();
-  else { S.cameFromApp = true; navigateTo('/social'); }
+// The player bar's buttons: that tab, or nothing when it is the one on screen.
+export function toggleSocialTab(tab: SocialTab): void {
+  if (!isDesktop()) { setTab(tab); if (!S.route) { S.cameFromApp = true; navigateTo('/social'); } return; }
+  if (!collapsed() && shownTab() === tab) { setCollapsed(true); return; }
+  setTab(tab);
+  if (collapsed()) setCollapsed(false);
 }
 
-// The rail: open the panel at a given card, wherever the panel lives at this width.
-function openSocial(card: string | undefined): void {
+// Friends (player bar, full player, pending card): the column from 1010px, else the view.
+export function toggleSocial(): void {
+  if (isDesktop()) { toggleSocialTab('friends'); return; }
+  if (S.route) leaveRoute();
+  else toggleSocialTab('friends');
+}
+
+// The rail: open the panel at a tab.
+function openSocial(tab: SocialTab): void {
+  setTab(tab);
   if (isDesktop()) setCollapsed(false);
-  else if (!S.route) { S.cameFromApp = true; navigateTo('/social'); }
-  showCard(card);
+  $(TAB_IDS[shownTab()])?.focus({ preventScroll: true });
 }
 
 // ------------------------------------------------------------------ chat
@@ -371,7 +408,7 @@ function activityHtml(p: PresenceEntry): string {
 
 function personHtml(p: PresenceEntry): string {
   const name = p.name || 'User';
-  return `<li class="list-group-item list-group-item-action person${p.online ? ' is-online' : ''}" data-person-id="${escapeText(p.id)}" tabindex="0" role="button" aria-haspopup="dialog" aria-expanded="${S.cardId === p.id ? 'true' : 'false'}" aria-label="${escapeText(name)}">`
+  return `<li class="person${p.online ? ' is-online' : ''}" data-person-id="${escapeText(p.id)}" tabindex="0" role="button" aria-haspopup="dialog" aria-expanded="${S.cardId === p.id ? 'true' : 'false'}" aria-label="${escapeText(name)}">`
     + `<span class="person-avatar-wrap">${avatarHtml(p, 'person-avatar')}<span class="person-dot" aria-hidden="true"></span></span>`
     + `<span class="min-w-0 flex-grow-1"><span class="d-flex align-items-center gap-1 min-w-0"><span class="text-truncate fw-medium person-name">${escapeText(name)}</span>${badgesHtml(p)}</span>${activityHtml(p)}</span></li>`;
 }
@@ -460,7 +497,24 @@ function refreshCard(): void {
   if (p) updateContextMenu(cardItems(p));
 }
 
+/** Someone else playing something right now, for Home. avatarHtml is ready markup. */
+export interface ListeningFriend { id: string; name: string; title: string; artist: string; avatarHtml: string; following: boolean }
+export function friendsListening(): ListeningFriend[] {
+  return [...S.people.values()].filter((p) => p.online && p.id !== S.me && p.nowPlaying && p.nowPlaying.playing && S.hooks.listenAlong)
+    .map((p) => ({ id: p.id, name: p.name || 'User', title: p.nowPlaying?.track.title || '', artist: p.nowPlaying?.track.artist || '', avatarHtml: avatarHtml(p, 'friend-avatar'), following: S.hooks.isListeningWith(p) }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+}
+const peopleListeners = new Set<() => void>();
+export function onPeople(fn: () => void): void { peopleListeners.add(fn); }
+/** Home's card: listen along with them, or stop. */
+export function listenTo(id: string): void {
+  const p = S.people.get(id);
+  if (!p) return;
+  if (S.hooks.isListeningWith(p)) S.hooks.stopListening?.(); else S.hooks.listenAlong?.(p);
+}
+
 function renderPeople(): void {
+  for (const fn of peopleListeners) fn();
   const { online, offline } = groupPeople([...S.people.values()]);
   const on = $('people-online');
   const off = $('people-offline');
@@ -469,8 +523,8 @@ function renderPeople(): void {
   // Rows are re-rendered: keep keyboard focus on the same person.
   const focused = document.activeElement && document.activeElement.closest && document.activeElement.closest<HTMLElement>('#social-people [data-person-id]');
   const focusId = focused ? focused.dataset.personId : null;
-  on.innerHTML = online.length ? online.map(personHtml).join('') : `<li class="list-group-item app-empty">${escapeText(t('social.nobodyOnline', 'Nobody is online'))}</li>`;
-  off.innerHTML = offline.length ? offline.map(personHtml).join('') : `<li class="list-group-item app-empty">${escapeText(t('social.nobodyOffline', 'Everyone is online'))}</li>`;
+  on.innerHTML = online.length ? online.map(personHtml).join('') : `<li class="app-empty people-empty">${escapeText(t('social.nobodyOnline', 'Nobody is online'))}</li>`;
+  off.innerHTML = offline.length ? offline.map(personHtml).join('') : `<li class="app-empty people-empty">${escapeText(t('social.nobodyOffline', 'Everyone is online'))}</li>`;
   byId('people-online-count').textContent = String(online.length);
   byId('people-offline-count').textContent = String(offline.length);
   for (const el of document.querySelectorAll('[data-online-count]')) el.textContent = String(online.length);
@@ -517,6 +571,8 @@ function presenceContext(ctx: PlayerContext | null): PresenceContextReport | nul
   if (!ctx) return null;
   if (ctx.type === 'library' || ctx.type === 'radio') return { type: ctx.type };
   if (ctx.type === 'artist') return { type: 'artist', key: ctx.key, name: ctx.name || null };
+  // An album is a part of the library (the server knows no album context).
+  if (ctx.type === 'album') return { type: 'library' };
   if (ctx.type === 'playlist') return { type: 'playlist', playlistId: ctx.playlistId };
   return null;
 }
@@ -526,7 +582,8 @@ export function reportNowPlaying(): void {
   reportTimer = setTimeout(() => {
     if (!S.socket || !S.socket.connected) return;
     const tr = player.track;
-    const ctx = player.context;
+    // A song added by hand reports no context: it may come from a private playlist.
+    const ctx = player.fromQueue ? null : player.context;
     S.socket.emit('presence:now-playing', tr ? {
       track: { id: tr.id || null, title: tr.title, artist: tr.artist || null, thumbnail: tr.thumbnail || null, url: tr.url || null },
       context: presenceContext(ctx),
@@ -583,7 +640,12 @@ export function setupSocial(socket: AppSocket, opts: SocialOptions = {}): void {
   document.body.classList.add('has-social');
   // The downloads log (activity.ts): its card and rail button stay hidden without it.
   S.activity = !!opts.activity;
-  for (const el of document.querySelectorAll<HTMLElement>('#social-activity, [data-social-open="activity"]')) el.hidden = !S.activity;
+  for (const el of document.querySelectorAll<HTMLElement>('[data-social-open="activity"]')) el.hidden = !S.activity;
+  S.queue = !!opts.queue;
+  for (const el of document.querySelectorAll<HTMLElement>('[data-social-open="queue"]')) el.hidden = !S.queue;
+  if (S.queue) { queueView = createQueueView(byId('social-queue'), () => panelVisible() && shownTab() === 'queue'); setupQueueCount(); }
+  const savedTab = storageGet(TAB_KEY);
+  if (savedTab === 'queue' || savedTab === 'activity') S.tab = savedTab;
   if (S.activity) setupActivity(socket);
   const toggle = $('social-toggle');
   if (toggle) toggle.hidden = false;
@@ -630,10 +692,10 @@ export function setupSocial(socket: AppSocket, opts: SocialOptions = {}): void {
   // DOM wiring
   $('social-collapse')?.addEventListener('click', () => {
     setCollapsed(true);
-    document.querySelector<HTMLElement>(`[data-social-open="${S.card}"]`)?.focus();
+    document.querySelector<HTMLElement>(`[data-social-open="${shownTab()}"]`)?.focus();
   });
-  for (const b of document.querySelectorAll<HTMLElement>('[data-social-open]')) b.addEventListener('click', () => openSocial(b.dataset.socialOpen));
-  $('social-back')?.addEventListener('click', leaveRoute);
+  for (const b of document.querySelectorAll<HTMLElement>('[data-social-open]')) b.addEventListener('click', () => openSocial(b.dataset.socialOpen as SocialTab));
+  for (const b of document.querySelectorAll<HTMLElement>('#social-tabs [data-social-tab]')) b.addEventListener('click', () => setTab(b.dataset.socialTab as SocialTab));
   $('social-toggle')?.addEventListener('click', toggleSocial);
   byId('chat-form').addEventListener('submit', sendMessage);
   byId('chat-list').addEventListener('click', (e) => {
